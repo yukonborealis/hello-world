@@ -45,40 +45,46 @@ if (!rawWorkerUrl || !adminToken) {
 }
 
 const baseWorkerUrl = rawWorkerUrl
-  .replace(/\/+$/, "")
-  .replace(/\/api\/(news|ingest|refresh)$/, "");
+  .replace(/\/+\$/, "")
+  .replace(/\/api\/(news|ingest|refresh)\$/, "");
 
 async function main() {
   const payload = { countries: {} };
 
   for (const cfg of COUNTRIES) {
     const errors = [];
-    let trends = { keyword: "", relatedNews: [] };
-    let headlines = [];
+    let trendItems = [];
+    let fallbackHeadlines = [];
 
     try {
       const xml = await fetchText(cfg.trendsUrl, cfg.acceptLang);
-      trends = parseTrendsRss(xml);
+      trendItems = parseTrendsRssItems(xml);
     } catch (err) {
       errors.push(`trends: ${err.message}`);
     }
 
-    await sleep(BETWEEN_DELAY_MS);
+    const topKeyword = trendItems[0]?.keyword || "";
+    const trendNews = pickNewsFromTrends(trendItems, MAX_NEWS);
 
-    try {
-      const xml = await fetchText(cfg.newsUrl, cfg.acceptLang);
-      headlines = parseGoogleNewsRss(xml);
-    } catch (err) {
-      errors.push(`news: ${err.message}`);
+    // 只有 Trends 不足 5 則時才補打 Google News RSS，降低外部請求與 429 風險
+    if (trendNews.length < MAX_NEWS) {
+      await sleep(BETWEEN_DELAY_MS);
+      try {
+        const xml = await fetchText(cfg.newsUrl, cfg.acceptLang);
+        fallbackHeadlines = parseGoogleNewsRss(xml);
+      } catch (err) {
+        errors.push(`news: ${err.message}`);
+      }
     }
 
-    const news = mergeUnique(trends.relatedNews, headlines, MAX_NEWS);
+    const news = mergeUnique(trendNews, fallbackHeadlines, MAX_NEWS);
+    const withImages = news.filter((item) => Boolean(item.image)).length;
     console.log(
-      `[${cfg.code}] keyword="${trends.keyword}" news=${news.length} errors=${JSON.stringify(errors)}`
+      `[${cfg.code}] keyword="${topKeyword}" news=${news.length} withImages=${withImages} errors=${JSON.stringify(errors)}`
     );
 
     payload.countries[cfg.id] = {
-      keyword: trends.keyword,
+      keyword: topKeyword,
       news,
       errors,
     };
@@ -118,21 +124,51 @@ async function fetchText(url, acceptLang) {
   return res.text();
 }
 
-function parseTrendsRss(xml) {
-  const items = extractAllBlocks(xml, "item");
-  if (!items.length) return { keyword: "", relatedNews: [] };
+function parseTrendsRssItems(xml) {
+  return extractAllBlocks(xml, "item")
+    .map((item) => {
+      const keyword = extractTag(item, "title");
+      const picture = extractTag(item, "ht:picture");
+      const pictureSource = extractTag(item, "ht:picture_source");
+      const news = extractAllBlocks(item, "ht:news_item")
+        .map((nb) => {
+          const title = extractTag(nb, "ht:news_item_title");
+          const url = extractTag(nb, "ht:news_item_url");
+          const source = extractTag(nb, "ht:news_item_source");
+          const itemPicture = extractTag(nb, "ht:news_item_picture");
 
-  const first = items[0];
-  const keyword = extractTag(first, "title");
-  const relatedNews = extractAllBlocks(first, "ht:news_item")
-    .map((nb) => ({
-      title: extractTag(nb, "ht:news_item_title"),
-      url: extractTag(nb, "ht:news_item_url"),
-      source: extractTag(nb, "ht:news_item_source"),
-    }))
-    .filter((item) => item.title && isSafeHttpUrl(item.url));
+          // 優先用新聞本身縮圖，沒有則退回該趨勢的代表圖
+          const image = isSafeHttpUrl(itemPicture)
+            ? itemPicture
+            : isSafeHttpUrl(picture)
+              ? picture
+              : "";
+          const imageSource = isSafeHttpUrl(itemPicture)
+            ? source
+            : isSafeHttpUrl(picture)
+              ? pictureSource
+              : "";
 
-  return { keyword, relatedNews };
+          return { title, url, source, image, imageSource };
+        })
+        .filter((entry) => entry.title && isSafeHttpUrl(entry.url));
+
+      return { keyword, picture, pictureSource, news };
+    })
+    .filter((entry) => entry.keyword || entry.news.length > 0);
+}
+
+// 先從各個熱門趨勢輪流取第 1 則新聞，確保話題多元且盡量每則都有圖片
+function pickNewsFromTrends(trendItems, limit) {
+  const candidates = [];
+  for (let newsIdx = 0; newsIdx < 3; newsIdx++) {
+    for (const trend of trendItems) {
+      if (trend.news[newsIdx]) {
+        candidates.push(trend.news[newsIdx]);
+      }
+    }
+  }
+  return mergeUnique(candidates, [], limit);
 }
 
 function parseGoogleNewsRss(xml) {
@@ -141,10 +177,13 @@ function parseGoogleNewsRss(xml) {
     const rawTitle = extractTag(item, "title");
     const url = extractTag(item, "link");
     const source = extractTag(item, "source");
-    const title = source && rawTitle.endsWith(` - ${source}`)
-      ? rawTitle.slice(0, -` - ${source}`.length).trim()
-      : rawTitle.trim();
-    if (title && isSafeHttpUrl(url)) list.push({ title, url, source });
+    const title =
+      source && rawTitle.endsWith(` - ${source}`)
+        ? rawTitle.slice(0, -` - ${source}`.length).trim()
+        : rawTitle.trim();
+    if (title && isSafeHttpUrl(url)) {
+      list.push({ title, url, source, image: "", imageSource: "" });
+    }
     if (list.length >= 10) break;
   }
   return list;
@@ -157,7 +196,7 @@ function mergeUnique(primary, secondary, limit) {
   for (const item of [...primary, ...secondary]) {
     if (out.length >= limit) break;
     const nt = item.title.toLowerCase().replace(/\s+/g, "");
-    const nu = item.url.replace(/\/+$/, "");
+    const nu = item.url.replace(/\/+\$/, "");
     if (seenTitles.has(nt) || seenUrls.has(nu)) continue;
     seenTitles.add(nt);
     seenUrls.add(nu);
@@ -167,7 +206,7 @@ function mergeUnique(primary, secondary, limit) {
 }
 
 function extractAllBlocks(xml, tagName) {
-  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = tagName.replace(/[.*+?^\${}()|[\]\\]/g, "\\\$&");
   const re = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "gi");
   const out = [];
   let match;
@@ -176,7 +215,7 @@ function extractAllBlocks(xml, tagName) {
 }
 
 function extractTag(xml, tagName) {
-  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = tagName.replace(/[.*+?^\${}()|[\]\\]/g, "\\\$&");
   const re = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "i");
   const match = xml.match(re);
   if (!match) return "";
