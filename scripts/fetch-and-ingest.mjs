@@ -1,5 +1,5 @@
 const REQUEST_TIMEOUT_MS = 12000;
-const BETWEEN_DELAY_MS = 1000;
+const BETWEEN_DELAY_MS = 600;
 const MAX_NEWS = 5;
 
 const USER_AGENT =
@@ -10,29 +10,39 @@ const COUNTRIES = [
     id: "840",
     code: "US",
     acceptLang: "en-US,en;q=0.9",
-    trendsUrl: "https://trends.google.com/trending/rss?geo=US",
-    newsUrl: "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en",
+    feeds: [
+      { source: "NPR", url: "https://feeds.npr.org/1001/rss.xml" },
+      { source: "NYT", url: "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml" },
+    ],
   },
   {
     id: "158",
     code: "TW",
     acceptLang: "zh-TW,zh;q=0.9,en;q=0.8",
-    trendsUrl: "https://trends.google.com/trending/rss?geo=TW",
-    newsUrl: "https://news.google.com/rss?hl=zh-TW&gl=TW&ceid=TW:zh-Hant",
+    feeds: [
+      { source: "公視新聞網", url: "https://news.pts.org.tw/xml/newsfeed.xml" },
+      { source: "中央社", url: "https://feeds.feedburner.com/rsscna/politics" },
+      { source: "中央社", url: "https://feeds.feedburner.com/rsscna/intworld" },
+    ],
   },
   {
     id: "392",
     code: "JP",
     acceptLang: "ja,en;q=0.8",
-    trendsUrl: "https://trends.google.com/trending/rss?geo=JP",
-    newsUrl: "https://news.google.com/rss?hl=ja&gl=JP&ceid=JP:ja",
+    feeds: [
+      { source: "NHK", url: "https://www.nhk.or.jp/rss/news/cat0.xml" },
+      { source: "NHK", url: "https://www3.nhk.or.jp/rss/news/cat0.xml" },
+      { source: "Yahoo!ニュース", url: "https://news.yahoo.co.jp/rss/topics/top-picks.xml" },
+    ],
   },
   {
     id: "410",
     code: "KR",
     acceptLang: "ko,en;q=0.8",
-    trendsUrl: "https://trends.google.com/trending/rss?geo=KR",
-    newsUrl: "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko",
+    feeds: [
+      { source: "연합뉴스", url: "https://www.yna.co.kr/rss/news.xml" },
+      { source: "Yonhap News", url: "https://en.yna.co.kr/RSS/news.xml" },
+    ],
   },
 ];
 
@@ -53,38 +63,37 @@ async function main() {
 
   for (const cfg of COUNTRIES) {
     const errors = [];
-    let trendItems = [];
-    let fallbackHeadlines = [];
+    const collected = [];
 
-    try {
-      const xml = await fetchText(cfg.trendsUrl, cfg.acceptLang);
-      trendItems = parseTrendsRssItems(xml);
-    } catch (err) {
-      errors.push(`trends: ${err.message}`);
-    }
-
-    const topKeyword = trendItems[0]?.keyword || "";
-    const trendNews = pickNewsFromTrends(trendItems, MAX_NEWS);
-
-    // 只有 Trends 不足 5 則時才補打 Google News RSS，降低外部請求與 429 風險
-    if (trendNews.length < MAX_NEWS) {
-      await sleep(BETWEEN_DELAY_MS);
+    for (const feed of cfg.feeds) {
+      if (collected.length >= MAX_NEWS) break;
       try {
-        const xml = await fetchText(cfg.newsUrl, cfg.acceptLang);
-        fallbackHeadlines = parseGoogleNewsRss(xml);
+        const xml = await fetchText(feed.url, cfg.acceptLang);
+        const items = parseFeedItems(xml, feed.source);
+        if (items.length === 0) {
+          errors.push(`${feed.source}: empty feed`);
+        } else {
+          collected.push(...items);
+        }
       } catch (err) {
-        errors.push(`news: ${err.message}`);
+        errors.push(`${feed.source}: ${err.message}`);
+      }
+      if (collected.length < MAX_NEWS) {
+        await sleep(BETWEEN_DELAY_MS);
       }
     }
 
-    const news = mergeUnique(trendNews, fallbackHeadlines, MAX_NEWS);
+    const news = mergeUnique(collected, MAX_NEWS);
     const withImages = news.filter((item) => Boolean(item.image)).length;
     console.log(
-      `[${cfg.code}] keyword="${topKeyword}" news=${news.length} withImages=${withImages} errors=${JSON.stringify(errors)}`
+      `[${cfg.code}] news=${news.length} withImages=${withImages} sources=${JSON.stringify(
+        [...new Set(news.map((n) => n.source))]
+      )} errors=${JSON.stringify(errors)}`
     );
 
+    // keyword 留空，統一交由 Worker 用 AI 從這 5 則頭條自動提煉關鍵字
     payload.countries[cfg.id] = {
-      keyword: topKeyword,
+      keyword: "",
       news,
       errors,
     };
@@ -115,7 +124,7 @@ async function fetchText(url, acceptLang) {
   const res = await fetch(url, {
     headers: {
       "User-Agent": USER_AGENT,
-      Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+      Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
       "Accept-Language": acceptLang,
     },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -124,76 +133,135 @@ async function fetchText(url, acceptLang) {
   return res.text();
 }
 
-function parseTrendsRssItems(xml) {
-  return extractAllBlocks(xml, "item")
-    .map((item) => {
-      const keyword = extractTag(item, "title");
-      const picture = extractTag(item, "ht:picture");
-      const pictureSource = extractTag(item, "ht:picture_source");
-      const news = extractAllBlocks(item, "ht:news_item")
-        .map((nb) => {
-          const title = extractTag(nb, "ht:news_item_title");
-          const url = extractTag(nb, "ht:news_item_url");
-          const source = extractTag(nb, "ht:news_item_source");
-          const itemPicture = extractTag(nb, "ht:news_item_picture");
+function parseFeedItems(xml, defaultSource) {
+  let blocks = extractAllBlocks(xml, "item");
+  if (blocks.length === 0) {
+    blocks = extractAllBlocks(xml, "entry");
+  }
 
-          // 優先用新聞本身縮圖，沒有則退回該趨勢的代表圖
-          const image = isSafeHttpUrl(itemPicture)
-            ? itemPicture
-            : isSafeHttpUrl(picture)
-              ? picture
-              : "";
-          const imageSource = isSafeHttpUrl(itemPicture)
-            ? source
-            : isSafeHttpUrl(picture)
-              ? pictureSource
-              : "";
+  const items = [];
+  for (const block of blocks) {
+    const rawTitle = extractTagText(block, "title");
+    const title = cleanText(stripHtmlTags(rawTitle));
+    const url = extractItemLink(block);
+    if (!title || !isSafeHttpUrl(url)) continue;
 
-          return { title, url, source, image, imageSource };
-        })
-        .filter((entry) => entry.title && isSafeHttpUrl(entry.url));
-
-      return { keyword, picture, pictureSource, news };
-    })
-    .filter((entry) => entry.keyword || entry.news.length > 0);
+    const image = extractItemImage(block);
+    items.push({
+      title,
+      url,
+      source: defaultSource,
+      image,
+      imageSource: image ? defaultSource : "",
+    });
+    if (items.length >= 15) break;
+  }
+  return items;
 }
 
-// 先從各個熱門趨勢輪流取第 1 則新聞，確保話題多元且盡量每則都有圖片
-function pickNewsFromTrends(trendItems, limit) {
-  const candidates = [];
-  for (let newsIdx = 0; newsIdx < 3; newsIdx++) {
-    for (const trend of trendItems) {
-      if (trend.news[newsIdx]) {
-        candidates.push(trend.news[newsIdx]);
+function extractItemLink(block) {
+  // 1. RSS 2.0: <link>https://...</link>（排除 <atom:link>）
+  const linkPairRe = /<link(?=\s|>)([^>]*)>([\s\S]*?)<\/link>/gi;
+  let m;
+  while ((m = linkPairRe.exec(block)) !== null) {
+    const rel = getAttr(m[1], "rel").toLowerCase();
+    if (rel === "self") continue;
+    const textUrl = decodeEntities(stripCdata(m[2])).trim();
+    if (isSafeHttpUrl(textUrl)) return textUrl;
+  }
+
+  // 2. Atom: <link rel="alternate" href="https://..." />
+  const linkSelfRe = /<link(?=\s|\/)([^>]*?)\/?>/gi;
+  let fallbackHref = "";
+  while ((m = linkSelfRe.exec(block)) !== null) {
+    const attrs = m[1];
+    const rel = getAttr(attrs, "rel").toLowerCase();
+    const href = decodeEntities(getAttr(attrs, "href")).trim();
+    if (!isSafeHttpUrl(href)) continue;
+    if (rel === "self" || rel === "enclosure") continue;
+    if (rel === "alternate" || !rel) return href;
+    if (!fallbackHref) fallbackHref = href;
+  }
+  return fallbackHref;
+}
+
+function extractItemImage(block) {
+  // 1. <media:content url="..." />（多張時挑較寬者，略過音訊/影片與極小圖）
+  const mediaRe = /<media:content\b([^>]*?)\/?>/gi;
+  let bestUrl = "";
+  let bestWidth = -1;
+  let m;
+  while ((m = mediaRe.exec(block)) !== null) {
+    const attrs = m[1];
+    const medium = getAttr(attrs, "medium").toLowerCase();
+    const type = getAttr(attrs, "type").toLowerCase();
+    if (medium === "audio" || medium === "video") continue;
+    if (type && !type.startsWith("image/")) continue;
+    const url = decodeEntities(getAttr(attrs, "url")).trim();
+    const w = parseInt(getAttr(attrs, "width"), 10);
+    if (!isSafeHttpUrl(url) || isTrackingImageUrl(url)) continue;
+    if (Number.isFinite(w) && w > 0 && w <= 20) continue;
+    const score = Number.isFinite(w) ? w : 0;
+    if (score > bestWidth) {
+      bestWidth = score;
+      bestUrl = url;
+    }
+  }
+  if (bestUrl) return bestUrl;
+
+  // 2. <media:thumbnail url="..." />
+  const thumbRe = /<media:thumbnail\b([^>]*?)\/?>/gi;
+  while ((m = thumbRe.exec(block)) !== null) {
+    const attrs = m[1];
+    const url = decodeEntities(getAttr(attrs, "url")).trim();
+    const w = parseInt(getAttr(attrs, "width"), 10);
+    if (Number.isFinite(w) && w > 0 && w <= 20) continue;
+    if (isSafeHttpUrl(url) && !isTrackingImageUrl(url)) return url;
+  }
+
+  // 3. <enclosure url="..." type="image/..." />
+  const encRe = /<enclosure\b([^>]*?)\/?>/gi;
+  while ((m = encRe.exec(block)) !== null) {
+    const attrs = m[1];
+    const url = decodeEntities(getAttr(attrs, "url")).trim();
+    const type = getAttr(attrs, "type").toLowerCase();
+    if (!isSafeHttpUrl(url) || isTrackingImageUrl(url)) continue;
+    if (type.startsWith("image/") || /\.(?:jpe?g|png|webp)(?:\?|\$)/i.test(url)) {
+      return url;
+    }
+  }
+
+  // 4. <content:encoded> 或 <description> 內文 HTML 的 <img>（如 NPR）
+  for (const tag of ["content:encoded", "description", "content", "summary"]) {
+    const html = extractTagText(block, tag);
+    if (!html) continue;
+    const imgRe = /<img\b([^>]*?)\/?>/gi;
+    while ((m = imgRe.exec(html)) !== null) {
+      const attrs = m[1];
+      const w = parseInt(getAttr(attrs, "width"), 10);
+      const h = parseInt(getAttr(attrs, "height"), 10);
+      if ((Number.isFinite(w) && w > 0 && w < 40) || (Number.isFinite(h) && h > 0 && h < 40)) {
+        continue;
       }
+      const src = decodeEntities(getAttr(attrs, "src")).trim();
+      if (isSafeHttpUrl(src) && !isTrackingImageUrl(src)) return src;
     }
   }
-  return mergeUnique(candidates, [], limit);
+
+  return "";
 }
 
-function parseGoogleNewsRss(xml) {
-  const list = [];
-  for (const item of extractAllBlocks(xml, "item")) {
-    const rawTitle = extractTag(item, "title");
-    const url = extractTag(item, "link");
-    const source = extractTag(item, "source");
-    const title =
-      source && rawTitle.endsWith(` - ${source}`)
-        ? rawTitle.slice(0, -` - ${source}`.length).trim()
-        : rawTitle.trim();
-    if (title && isSafeHttpUrl(url)) {
-      list.push({ title, url, source, image: "", imageSource: "" });
-    }
-    if (list.length >= 10) break;
-  }
-  return list;
+function isTrackingImageUrl(url) {
+  return /(?:tracking\.npr\.org|doubleclick|google-analytics|feedburner|\/~r\/|\/pixel|1x1|spacer|beacon|analytics|\.svg(?:\?|\$))/i.test(
+    url
+  );
 }
 
-function mergeUnique(primary, secondary, limit) {
+function mergeUnique(items, limit) {
   const out = [];
   const seenTitles = new Set();
   const seenUrls = new Set();
-  for (const item of [...primary, ...secondary]) {
+  for (const item of items) {
     if (out.length >= limit) break;
     const nt = item.title.toLowerCase().replace(/\s+/g, "");
     const nu = item.url.replace(/\/+\$/, "");
@@ -207,24 +275,41 @@ function mergeUnique(primary, secondary, limit) {
 
 function extractAllBlocks(xml, tagName) {
   const escaped = tagName.replace(/[.*+?^\${}()|[\]\\]/g, "\\\$&");
-  const re = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "gi");
+  const re = new RegExp(`<${escaped}(?=\\s|>)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "gi");
   const out = [];
   let match;
   while ((match = re.exec(xml)) !== null) out.push(match[1]);
   return out;
 }
 
-function extractTag(xml, tagName) {
+function extractTagText(xml, tagName) {
   const escaped = tagName.replace(/[.*+?^\${}()|[\]\\]/g, "\\\$&");
-  const re = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "i");
+  const re = new RegExp(`<${escaped}(?=\\s|>)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "i");
   const match = xml.match(re);
   if (!match) return "";
-  const trimmed = match[1].trim();
-  const inner =
-    trimmed.startsWith("<![CDATA[") && trimmed.endsWith("]]>")
-      ? trimmed.slice(9, -3)
-      : trimmed;
-  return decodeEntities(inner).trim();
+  return decodeEntities(stripCdata(match[1])).trim();
+}
+
+function getAttr(attrs, name) {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
+  const m = attrs.match(re);
+  return m ? (m[1] ?? m[2] ?? "").trim() : "";
+}
+
+function stripCdata(str) {
+  const trimmed = str.trim();
+  if (trimmed.startsWith("<![CDATA[") && trimmed.endsWith("]]>")) {
+    return trimmed.slice(9, -3);
+  }
+  return trimmed;
+}
+
+function stripHtmlTags(str) {
+  return str.replace(/<[^>]*>/g, " ");
+}
+
+function cleanText(val) {
+  return typeof val === "string" ? val.replace(/\s+/g, " ").trim() : "";
 }
 
 function decodeEntities(str) {
