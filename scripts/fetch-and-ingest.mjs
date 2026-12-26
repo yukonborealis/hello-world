@@ -1,6 +1,8 @@
 const REQUEST_TIMEOUT_MS = 12000;
+const OG_TIMEOUT_MS = 6000;
 const BETWEEN_DELAY_MS = 600;
 const MAX_NEWS = 5;
+const MAX_HEAD_BYTES = 131072;
 
 const USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -20,9 +22,9 @@ const COUNTRIES = [
     code: "TW",
     acceptLang: "zh-TW,zh;q=0.9,en;q=0.8",
     feeds: [
-      { source: "公視新聞網", url: "https://news.pts.org.tw/xml/newsfeed.xml" },
-      { source: "中央社", url: "https://feeds.feedburner.com/rsscna/politics" },
-      { source: "中央社", url: "https://feeds.feedburner.com/rsscna/intworld" },
+      { source: "中央通訊社", url: "https://feeds.feedburner.com/rsscna/politics" },
+      { source: "中央通訊社", url: "https://feeds.feedburner.com/rsscna/intworld" },
+      { source: "中央通訊社", url: "https://feeds.feedburner.com/rsscna/finance" },
     ],
   },
   {
@@ -30,8 +32,9 @@ const COUNTRIES = [
     code: "JP",
     acceptLang: "ja,en;q=0.8",
     feeds: [
-      { source: "NHK", url: "https://www.nhk.or.jp/rss/news/cat0.xml" },
-      { source: "NHK", url: "https://www3.nhk.or.jp/rss/news/cat0.xml" },
+      // 若偏好日文原文頭條，可將「毎日新聞」移到第一位（靠 og:image 補圖）
+      { source: "The Japan Times", url: "https://www.japantimes.co.jp/feed" },
+      { source: "毎日新聞", url: "https://mainichi.jp/rss/etc/mainichi-flash.rss" },
       { source: "Yahoo!ニュース", url: "https://news.yahoo.co.jp/rss/topics/top-picks.xml" },
     ],
   },
@@ -55,8 +58,8 @@ if (!rawWorkerUrl || !adminToken) {
 }
 
 const baseWorkerUrl = rawWorkerUrl
-  .replace(/\/+\$/, "")
-  .replace(/\/api\/(news|ingest|refresh)\$/, "");
+  .replace(/\/+$/, "")
+  .replace(/\/api\/(news|ingest|refresh)$/, "");
 
 async function main() {
   const payload = { countries: {} };
@@ -66,7 +69,7 @@ async function main() {
     const collected = [];
 
     for (const feed of cfg.feeds) {
-      if (collected.length >= MAX_NEWS) break;
+      if (mergeUnique(collected, MAX_NEWS).length >= MAX_NEWS) break;
       try {
         const xml = await fetchText(feed.url, cfg.acceptLang);
         const items = parseFeedItems(xml, feed.source);
@@ -78,15 +81,29 @@ async function main() {
       } catch (err) {
         errors.push(`${feed.source}: ${err.message}`);
       }
-      if (collected.length < MAX_NEWS) {
+      if (mergeUnique(collected, MAX_NEWS).length < MAX_NEWS) {
         await sleep(BETWEEN_DELAY_MS);
       }
     }
 
     const news = mergeUnique(collected, MAX_NEWS);
+
+    // RSS 本身沒有附圖片時，才去抓文章頁的 og:image / twitter:image
+    let ogImages = 0;
+    for (const item of news) {
+      if (!item.image) {
+        const ogImg = await fetchOgImage(item.url, cfg.acceptLang);
+        if (ogImg) {
+          item.image = ogImg;
+          item.imageSource = item.source;
+          ogImages += 1;
+        }
+      }
+    }
+
     const withImages = news.filter((item) => Boolean(item.image)).length;
     console.log(
-      `[${cfg.code}] news=${news.length} withImages=${withImages} sources=${JSON.stringify(
+      `[${cfg.code}] news=${news.length} withImages=${withImages} (og=${ogImages}) sources=${JSON.stringify(
         [...new Set(news.map((n) => n.source))]
       )} errors=${JSON.stringify(errors)}`
     );
@@ -127,6 +144,7 @@ async function fetchText(url, acceptLang) {
       Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
       "Accept-Language": acceptLang,
     },
+    redirect: "follow",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -160,8 +178,8 @@ function parseFeedItems(xml, defaultSource) {
 }
 
 function extractItemLink(block) {
-  // 1. RSS 2.0: <link>https://...</link>（排除 <atom:link>）
-  const linkPairRe = /<link(?=\s|>)([^>]*)>([\s\S]*?)<\/link>/gi;
+  // 1. RSS 2.0: <link>https://...</link>（排除自閉合標籤與 <atom:link>）
+  const linkPairRe = /<link(?=\s|>)([^>]*?(?<!\/))>([\s\S]*?)<\/link>/gi;
   let m;
   while ((m = linkPairRe.exec(block)) !== null) {
     const rel = getAttr(m[1], "rel").toLowerCase();
@@ -226,7 +244,7 @@ function extractItemImage(block) {
     const url = decodeEntities(getAttr(attrs, "url")).trim();
     const type = getAttr(attrs, "type").toLowerCase();
     if (!isSafeHttpUrl(url) || isTrackingImageUrl(url)) continue;
-    if (type.startsWith("image/") || /\.(?:jpe?g|png|webp)(?:\?|\$)/i.test(url)) {
+    if (type.startsWith("image/") || /\.(?:jpe?g|png|webp)(?:\?|$)/i.test(url)) {
       return url;
     }
   }
@@ -251,8 +269,83 @@ function extractItemImage(block) {
   return "";
 }
 
+async function fetchOgImage(pageUrl, acceptLang) {
+  try {
+    const res = await fetch(pageUrl, {
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": acceptLang,
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(OG_TIMEOUT_MS),
+    });
+    if (!res.ok) return "";
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+      return "";
+    }
+
+    const html = await readHeadChunk(res, MAX_HEAD_BYTES);
+    const metaRe = /<meta\b[^>]*>/gi;
+    let m;
+    let fallbackImg = "";
+
+    while ((m = metaRe.exec(html)) !== null) {
+      const tag = m[0];
+      const prop = (getAttr(tag, "property") || getAttr(tag, "name")).toLowerCase();
+      if (prop !== "og:image" && prop !== "og:image:secure_url" && prop !== "twitter:image") {
+        continue;
+      }
+      const rawContent = decodeEntities(getAttr(tag, "content")).trim();
+      if (!rawContent) continue;
+
+      let resolved = "";
+      try {
+        resolved = new URL(rawContent, res.url || pageUrl).href;
+      } catch {
+        continue;
+      }
+      if (!isSafeHttpUrl(resolved) || isTrackingImageUrl(resolved)) continue;
+
+      if (prop === "og:image" || prop === "og:image:secure_url") {
+        return resolved;
+      }
+      if (!fallbackImg) fallbackImg = resolved;
+    }
+
+    return fallbackImg;
+  } catch {
+    return "";
+  }
+}
+
+async function readHeadChunk(res, maxBytes) {
+  if (!res.body) {
+    const text = await res.text();
+    return text.slice(0, maxBytes);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  let total = 0;
+  let out = "";
+  try {
+    while (total < maxBytes) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      out += decoder.decode(value, { stream: true });
+      if (/<\/head>/i.test(out)) break;
+    }
+    out += decoder.decode();
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return out;
+}
+
 function isTrackingImageUrl(url) {
-  return /(?:tracking\.npr\.org|doubleclick|google-analytics|feedburner|\/~r\/|\/pixel|1x1|spacer|beacon|analytics|\.svg(?:\?|\$))/i.test(
+  return /(?:tracking\.npr\.org|doubleclick|google-analytics|feedburner|\/~r\/|\/pixel|1x1|spacer|beacon|analytics|favicon|\.svg(?:\?|$))/i.test(
     url
   );
 }
@@ -264,7 +357,7 @@ function mergeUnique(items, limit) {
   for (const item of items) {
     if (out.length >= limit) break;
     const nt = item.title.toLowerCase().replace(/\s+/g, "");
-    const nu = item.url.replace(/\/+\$/, "");
+    const nu = item.url.replace(/\/+$/, "");
     if (seenTitles.has(nt) || seenUrls.has(nu)) continue;
     seenTitles.add(nt);
     seenUrls.add(nu);
@@ -274,8 +367,11 @@ function mergeUnique(items, limit) {
 }
 
 function extractAllBlocks(xml, tagName) {
-  const escaped = tagName.replace(/[.*+?^\${}()|[\]\\]/g, "\\\$&");
-  const re = new RegExp(`<${escaped}(?=\\s|>)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "gi");
+  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    `<${escaped}(?=\\s|>)(?:\\s[^>]*?)?(?<!\\/)>([\\s\\S]*?)<\\/${escaped}>`,
+    "gi"
+  );
   const out = [];
   let match;
   while ((match = re.exec(xml)) !== null) out.push(match[1]);
@@ -283,15 +379,19 @@ function extractAllBlocks(xml, tagName) {
 }
 
 function extractTagText(xml, tagName) {
-  const escaped = tagName.replace(/[.*+?^\${}()|[\]\\]/g, "\\\$&");
-  const re = new RegExp(`<${escaped}(?=\\s|>)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "i");
+  const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    `<${escaped}(?=\\s|>)(?:\\s[^>]*?)?(?<!\\/)>([\\s\\S]*?)<\\/${escaped}>`,
+    "i"
+  );
   const match = xml.match(re);
   if (!match) return "";
   return decodeEntities(stripCdata(match[1])).trim();
 }
 
 function getAttr(attrs, name) {
-  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?:^|\\s)${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
   const m = attrs.match(re);
   return m ? (m[1] ?? m[2] ?? "").trim() : "";
 }
@@ -313,12 +413,13 @@ function cleanText(val) {
 }
 
 function decodeEntities(str) {
-  return str.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (e, code) => {
+  return str.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos|nbsp);/g, (e, code) => {
     if (code === "amp") return "&";
     if (code === "lt") return "<";
     if (code === "gt") return ">";
     if (code === "quot") return '"';
     if (code === "apos") return "'";
+    if (code === "nbsp") return " ";
     if (code.startsWith("#x")) {
       const cp = parseInt(code.slice(2), 16);
       return Number.isFinite(cp) ? String.fromCodePoint(cp) : e;
