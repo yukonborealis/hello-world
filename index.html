@@ -3,17 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>World Map · Dark Mode</title>
+  <title>World News Pulse · Dark Map</title>
   <style>
     :root {
       --bg: #080d16;
-      --panel: rgba(15, 23, 42, 0.82);
-      --border: rgba(148, 163, 184, 0.18);
+      --panel: rgba(15, 23, 42, 0.88);
+      --border: rgba(148, 163, 184, 0.2);
       --ocean: #0b1322;
       --land: #1a2639;
-      --land-hover: #2a4365;
+      --land-hover: #253852;
+      --land-news: #1e3550;
+      --land-news-hover: #2b5078;
       --land-stroke: #334155;
-      --graticule: rgba(148, 163, 184, 0.07);
+      --graticule: rgba(148, 163, 184, 0.06);
       --accent: #38bdf8;
       --text: #e2e8f0;
       --muted: #94a3b8;
@@ -31,7 +33,7 @@
       overflow: hidden;
       background: radial-gradient(circle at 50% 45%, #111c30 0%, var(--bg) 75%);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Noto Sans JP", "Noto Sans KR", sans-serif;
     }
 
     /* 頂部標題浮動列 */
@@ -44,20 +46,34 @@
       backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 0.85rem 1.2rem;
+      padding: 0.8rem 1.15rem;
       pointer-events: none;
     }
 
     .header h1 {
-      font-size: 1.1rem;
+      font-size: 1.05rem;
       font-weight: 600;
       letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .demo-badge {
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      padding: 0.1rem 0.45rem;
+      border-radius: 999px;
     }
 
     .header p {
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       color: var(--muted);
-      margin-top: 0.2rem;
+      margin-top: 0.25rem;
     }
 
     /* 右下角控制鈕 */
@@ -76,18 +92,17 @@
       border: 1px solid var(--border);
       backdrop-filter: blur(10px);
       border-radius: 10px;
-      padding: 0.55rem 0.9rem;
-      font-size: 0.85rem;
+      padding: 0.5rem 0.85rem;
+      font-size: 0.82rem;
       cursor: pointer;
       transition: background 0.2s, border-color 0.2s;
     }
 
     .btn:hover {
-      background: rgba(30, 41, 59, 0.95);
+      background: rgba(30, 41, 59, 0.96);
       border-color: var(--accent);
     }
 
-    /* 地圖容器 */
     #map-container {
       width: 100%;
       height: 100%;
@@ -106,7 +121,7 @@
 
     .sphere {
       fill: var(--ocean);
-      stroke: rgba(56, 189, 248, 0.15);
+      stroke: rgba(56, 189, 248, 0.14);
       stroke-width: 1px;
     }
 
@@ -120,55 +135,202 @@
       fill: var(--land);
       stroke: var(--land-stroke);
       stroke-width: 0.5px;
-      transition: fill 0.18s ease;
+      transition: fill 0.18s ease, stroke 0.18s ease;
     }
 
     .country:hover {
       fill: var(--land-hover);
-      stroke: var(--accent);
     }
 
-    .marker-dot {
-      fill: var(--accent);
-      stroke: #ffffff;
-      stroke-width: 1px;
+    .country.has-news {
+      fill: var(--land-news);
+      stroke: rgba(56, 189, 248, 0.35);
       cursor: pointer;
     }
 
-    .marker-halo {
-      fill: rgba(56, 189, 248, 0.28);
+    .country.has-news:hover,
+    .country.has-news.is-active {
+      fill: var(--land-news-hover);
+      stroke: var(--accent);
+    }
+
+    /* 關鍵字引線與小膠囊標籤 */
+    .leader-line {
+      fill: none;
+      stroke: rgba(56, 189, 248, 0.45);
+      stroke-width: 0.75px;
       pointer-events: none;
     }
 
-    /* 懸停提示框 */
-    #tooltip {
+    .keyword-label {
+      cursor: pointer;
+    }
+
+    .keyword-label rect {
+      fill: rgba(11, 19, 34, 0.88);
+      stroke: rgba(56, 189, 248, 0.45);
+      stroke-width: 0.8px;
+      transition: fill 0.15s ease, stroke 0.15s ease;
+    }
+
+    .keyword-label:hover rect,
+    .keyword-label.is-active rect {
+      fill: rgba(14, 42, 68, 0.96);
+      stroke: var(--accent);
+    }
+
+    .keyword-label text {
+      fill: #e0f2fe;
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      text-anchor: middle;
+      dominant-baseline: central;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    /* 一般國家簡易名稱提示（不可點） */
+    #country-hint {
       position: fixed;
       pointer-events: none;
       opacity: 0;
-      background: rgba(15, 23, 42, 0.94);
-      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: var(--muted);
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      z-index: 15;
+      white-space: nowrap;
+      transition: opacity 0.1s ease;
+    }
+
+    /* 熱門新聞互動 Tooltip（滑鼠可移入點擊） */
+    #news-tooltip {
+      position: fixed;
+      width: min(330px, calc(100vw - 24px));
+      background: rgba(10, 18, 32, 0.96);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: 12px;
+      padding: 0.85rem 0.95rem 0.8rem;
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.58);
+      z-index: 30;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.14s ease, visibility 0.14s ease;
+    }
+
+    #news-tooltip.is-visible {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .nt-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.5rem;
+      margin-bottom: 0.45rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    }
+
+    .nt-country {
+      font-size: 0.92rem;
+      font-weight: 600;
       color: var(--text);
-      padding: 0.45rem 0.8rem;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-      transition: opacity 0.12s ease;
-      z-index: 20;
+    }
+
+    .nt-keyword {
+      font-size: 0.73rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      padding: 0.12rem 0.45rem;
+      border-radius: 999px;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    #tooltip small {
+    .nt-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .nt-item a {
+      display: flex;
+      gap: 0.5rem;
+      align-items: flex-start;
+      padding: 0.42rem 0.45rem;
+      border-radius: 7px;
+      text-decoration: none;
+      color: var(--text);
+      transition: background 0.15s ease;
+    }
+
+    .nt-item a:hover {
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .nt-rank {
+      flex-shrink: 0;
+      width: 1.15rem;
+      height: 1.15rem;
+      margin-top: 0.1rem;
+      border-radius: 4px;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--accent);
+      font-size: 0.7rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nt-body {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .nt-title {
       display: block;
+      font-size: 0.8rem;
+      line-height: 1.4;
+      color: #e2e8f0;
+    }
+
+    .nt-source {
+      display: block;
+      font-size: 0.68rem;
       color: var(--muted);
-      font-size: 0.72rem;
-      margin-top: 2px;
+      margin-top: 0.15rem;
+    }
+
+    .nt-footer {
+      margin-top: 0.45rem;
+      padding-top: 0.4rem;
+      border-top: 1px solid rgba(148, 163, 184, 0.1);
+      font-size: 0.68rem;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
     }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>WORLD MAP</h1>
-    <p>滾輪縮放 · 拖曳平移 · 懸停檢視國家</p>
+    <h1>
+      WORLD NEWS MAP
+      <span class="demo-badge" id="data-badge">示意假資料</span>
+    </h1>
+    <p>滾輪縮放 · 拖曳平移 · 停留亮起國家可移入點選前五條新聞</p>
   </div>
 
   <div class="controls">
@@ -177,23 +339,97 @@
     <button class="btn" id="reset">重置視角</button>
   </div>
 
-  <div id="tooltip"></div>
+  <div id="country-hint"></div>
+  <div id="news-tooltip" role="dialog" aria-label="Top News"></div>
   <div id="map-container"></div>
 
-  <!-- 透過 CDN 載入 D3.js 與 TopoJSON -->
   <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
   <script>
     const width = 1000;
     const height = 540;
 
-    // 可以在這裡自由新增你想標記的地點（格式：[經度, 緯度]）
-    const markers = [
-      { name: "台北 Taipei", note: "出發點", coords: [121.5654, 25.0330] },
-      { name: "德國國王湖 Königssee", note: "巴伐利亞阿爾卑斯秘境", coords: [12.9760, 47.5515] }
-    ];
+    // 未來接上 Cloudflare Worker 後，將此網址換成你的 API Endpoint
+    const DATA_URL = null;
 
-    const tooltip = d3.select("#tooltip");
+    // 標籤錨點與偏移設定（ISO 3166-1 numeric 3碼）
+    // anchor: [經度, 緯度]；dx/dy: 相對錨點的偏移（避開東亞重疊）
+    const COUNTRY_LAYOUT = {
+      "840": { code: "US", name: "United States", lang: "en", anchor: [-98.5, 39.0], dx: 0,   dy: 0 },
+      "158": { code: "TW", name: "Taiwan",        lang: "zh", anchor: [121.0, 23.7], dx: 18,  dy: 28 },
+      "392": { code: "JP", name: "Japan",         lang: "ja", anchor: [138.2, 36.2], dx: 46,  dy: -4 },
+      "410": { code: "KR", name: "South Korea",   lang: "ko", anchor: [127.8, 36.2], dx: -20, dy: -30 }
+    };
+
+    // 示意假資料（與未來 Worker 回傳的 JSON 結構一致）
+    const MOCK_NEWS_DATA = {
+      updatedAt: "示意資料（待串接 RSS）",
+      countries: {
+        "840": {
+          keyword: "AI Chips",
+          news: [
+            { title: "US semiconductor makers outline new domestic fab expansion plans", source: "Sample Feed", url: "https://news.google.com/search?q=US+semiconductor+expansion" },
+            { title: "Federal Reserve signals cautious stance on upcoming rate decision", source: "Sample Feed", url: "https://news.google.com/search?q=Federal+Reserve+rate+decision" },
+            { title: "Major cloud providers increase capital spending on data center power", source: "Sample Feed", url: "https://news.google.com/search?q=cloud+data+center+power" },
+            { title: "Travel agencies report record year-end domestic flight demand", source: "Sample Feed", url: "https://news.google.com/search?q=US+holiday+travel+demand" },
+            { title: "NASA shares updated timeline for next lunar mission preparations", source: "Sample Feed", url: "https://news.google.com/search?q=NASA+lunar+mission+timeline" }
+          ]
+        },
+        "158": {
+          keyword: "半導體供應鏈",
+          news: [
+            { title: "先進製程產能持續滿載，相關設備廠營運動能受關注", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8D%8A%E5%B0%8E%E9%AB%94+%E5%8F%B0%E7%81%A3" },
+            { title: "台股歲末交投聚焦 AI 伺服器與網通族群輪動表現", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8F%B0%E8%82%A1+AI" },
+            { title: "東北季風增強，北部及東半部地區留意短暫雨與降溫", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8F%B0%E7%81%A3+%E5%A4%A9%E6%B0%A3" },
+            { title: "跨年與連假返鄉疏運啟動，雙鐵公布加開班次時刻", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8F%B0%E9%90%B5+%E9%AB%98%E9%90%B5+%E5%8A%A0%E9%96%8B" },
+            { title: "國內再生能源併網容量創新高，儲能系統建置加速", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8F%B0%E7%81%A3+%E5%86%8D%E7%94%9F%E8%83%BD%E6%BA%90" }
+          ]
+        },
+        "392": {
+          keyword: "円相場と金利",
+          news: [
+            { title: "東京外為市場、円相場の値動きと日銀の金融政策に注目集まる", source: "サンプル配信", url: "https://news.google.com/search?q=%E5%86%86%E7%9B%B8%E5%A0%B4+%E6%97%A5%E9%8A%80" },
+            { title: "年末年始の帰省ラッシュ開始、新幹線や空の便で混雑予想", source: "サンプル配信", url: "https://news.google.com/search?q=%E5%B9%B4%E6%9C%AB%E5%B9%B4%E5%A7%8B+%E6%96%B0%E5%B9%B9%E7%B7%9A" },
+            { title: "国内主要企業、来年度の設備投資計画を上方修正する動き", source: "サンプル配信", url: "https://news.google.com/search?q=%E6%97%A5%E6%9C%AC+%E8%A8%AD%E5%82%99%E6%8A%95%E8%B3%87" },
+            { title: "訪日外国人消費が堅調推移、地方観光地での受け入れ強化", source: "サンプル配信", url: "https://news.google.com/search?q=%E8%A8%AA%E6%97%A5+%E8%A6%B3%E5%85%89" },
+            { title: "日本海側を中心に大雪の恐れ、交通機関への影響に警戒", source: "サンプル配信", url: "https://news.google.com/search?q=%E6%97%A5%E6%9C%AC%E6%B5%B7%E5%81%B4+%E5%A4%A7%E9%9B%AA" }
+          ]
+        },
+        "410": {
+          keyword: "반도체 수출",
+          news: [
+            { title: "반도체·선박 중심 수출 호조세 지속, 연간 실적 전망 관심", source: "샘플 뉴스", url: "https://news.google.com/search?q=%EB%B0%98%EB%8F%84%EC%B2%B4+%EC%88%98%EC%B6%9C" },
+            { title: "코스피 연말 수급 변동성 확대, 외국인 매매 동향 주목", source: "샘플 뉴스", url: "https://news.google.com/search?q=%EC%BD%94%EC%8A%A4%ED%94%BC+%EC%A6%9D%EC%8B%9C" },
+            { title: "연말연시 한파 특보 확대, 전국 기온 큰 폭 하락 예고", source: "샘플 뉴스", url: "https://news.google.com/search?q=%ED%95%9C%ED%8C%8C+%EB%82%A0%EC%94%A8" },
+            { title: "국내 주요 기업들 내년 AI 데이터센터 투자 확대 발표", source: "샘플 뉴스", url: "https://news.google.com/search?q=AI+%EB%8D%B0%EC%9D%B4%ED%84%B0%EC%84%BC%ED%84%B0" },
+            { title: "연말 소비 진작 행사 이어지며 백화점·온라인 매출 증가", source: "샘플 뉴스", url: "https://news.google.com/search?q=%EC%97%B0%EB%A7%90+%EC%86%8C%EB%B9%84" }
+          ]
+        }
+      }
+    };
+
+    // 關鍵字精簡函式：CJK 限 7 字以內，英文限 12 字以內
+    function shortenKeyword(text, lang) {
+      if (!text) return "";
+      const clean = text.trim();
+      const chars = Array.from(clean);
+      const isLatin = lang === "en" || /^[\x00-\x7F]+$/.test(clean);
+      const maxLen = isLatin ? 12 : 7;
+      if (chars.length <= maxLen) return clean;
+      return chars.slice(0, maxLen - 1).join("").trim() + "…";
+    }
+
+    function safeUrl(url) {
+      if (typeof url === "string" && /^https?:\/\//i.test(url)) return url;
+      return "#";
+    }
+
+    const countryHint = d3.select("#country-hint");
+    const newsTooltip = d3.select("#news-tooltip");
+
+    let activeCountryId = null;
+    let hideTimer = null;
+    let currentZoomK = 1;
 
     const svg = d3.select("#map-container")
       .append("svg")
@@ -202,14 +438,12 @@
 
     const g = svg.append("g");
 
-    // 使用 Natural Earth 投影，世界比例最自然
     const projection = d3.geoNaturalEarth1()
       .scale(178)
-      .translate([width / 2, height / 2 + 12]);
+      .translate([width / 2 - 8, height / 2 + 12]);
 
     const path = d3.geoPath(projection);
 
-    // 繪製海洋背景與經緯線
     g.append("path")
       .datum({ type: "Sphere" })
       .attr("class", "sphere")
@@ -220,79 +454,280 @@
       .attr("class", "graticule")
       .attr("d", path);
 
-    // 縮放與拖曳設定
+    const countryLayer = g.append("g").attr("class", "layer-countries");
+    const lineLayer = g.append("g").attr("class", "layer-lines");
+    const labelLayer = g.append("g").attr("class", "layer-labels");
+
+    // 縮放時同步調整線寬與膠囊大小，保持畫面精緻
+    function updateLabelScale(k) {
+      currentZoomK = k;
+      const s = Math.pow(k, 0.72);
+
+      lineLayer.selectAll(".leader-line")
+        .attr("x2", (d) => d.cx + d.dx / s)
+        .attr("y2", (d) => d.cy + d.dy / s)
+        .style("stroke-width", `${0.75 / k}px`);
+
+      labelLayer.selectAll(".keyword-label")
+        .attr("transform", (d) => `translate(${d.cx + d.dx / s}, ${d.cy + d.dy / s}) scale(${1 / s})`);
+    }
+
     const zoom = d3.zoom()
       .scaleExtent([1, 8])
+      .on("start", (event) => {
+        if (event.sourceEvent) hideNewsTooltipImmediately();
+      })
       .on("zoom", (event) => {
         const { transform } = event;
         g.attr("transform", transform);
-        // 縮放時動態微調線條與地標大小，保持畫面精緻
-        g.selectAll(".country").style("stroke-width", `${0.5 / transform.k}px`);
-        g.selectAll(".marker-dot").attr("r", 3.5 / Math.sqrt(transform.k));
-        g.selectAll(".marker-halo").attr("r", 8 / Math.sqrt(transform.k));
+        countryLayer.selectAll(".country").style("stroke-width", `${0.5 / transform.k}px`);
+        updateLabelScale(transform.k);
       });
 
     svg.call(zoom);
 
-    // 按鈕事件
     d3.select("#zoom-in").on("click", () => svg.transition().duration(300).call(zoom.scaleBy, 1.5));
     d3.select("#zoom-out").on("click", () => svg.transition().duration(300).call(zoom.scaleBy, 1 / 1.5));
-    d3.select("#reset").on("click", () => svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity));
+    d3.select("#reset").on("click", () => {
+      hideNewsTooltipImmediately();
+      svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity);
+    });
 
-    function showTooltip(event, title, subtitle = "") {
-      tooltip
-        .html(subtitle ? `<strong>${title}</strong><small>${subtitle}</small>` : `<strong>${title}</strong>`)
-        .style("opacity", 1)
-        .style("left", `${event.clientX + 14}px`)
-        .style("top", `${event.clientY - 12}px`);
-    }
-
-    function hideTooltip() {
-      tooltip.style("opacity", 0);
-    }
-
-    // 載入全球國界資料（110m 輕量版）
-    d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json")
-      .then((world) => {
-        const countries = topojson.feature(world, world.objects.countries).features;
-
-        g.selectAll(".country")
-          .data(countries)
-          .enter()
-          .append("path")
-          .attr("class", "country")
-          .attr("d", path)
-          .on("mousemove", (event, d) => {
-            showTooltip(event, d.properties.name || "Unknown");
-          })
-          .on("mouseleave", hideTooltip);
-
-        // 繪製自訂座標地標
-        const markerGroup = g.selectAll(".marker")
-          .data(markers)
-          .enter()
-          .append("g")
-          .attr("transform", (d) => {
-            const [x, y] = projection(d.coords);
-            return `translate(${x}, ${y})`;
-          });
-
-        markerGroup.append("circle")
-          .attr("class", "marker-halo")
-          .attr("r", 8);
-
-        markerGroup.append("circle")
-          .attr("class", "marker-dot")
-          .attr("r", 3.5)
-          .on("mousemove", (event, d) => {
-            event.stopPropagation();
-            showTooltip(event, d.name, d.note);
-          })
-          .on("mouseleave", hideTooltip);
-      })
-      .catch((err) => {
-        console.error("地圖資料載入失敗：", err);
+    function setActiveHighlight(countryId) {
+      activeCountryId = countryId;
+      countryLayer.selectAll(".country").classed("is-active", (d) => {
+        const id = String(d.id).padStart(3, "0");
+        return countryId !== null && id === countryId;
       });
+      labelLayer.selectAll(".keyword-label").classed("is-active", (d) => {
+        return countryId !== null && d.id === countryId;
+      });
+    }
+
+    function cancelHideTimer() {
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+    }
+
+    function scheduleHideNewsTooltip() {
+      cancelHideTimer();
+      hideTimer = setTimeout(() => {
+        newsTooltip.classed("is-visible", false);
+        setActiveHighlight(null);
+      }, 250);
+    }
+
+    function hideNewsTooltipImmediately() {
+      cancelHideTimer();
+      newsTooltip.classed("is-visible", false);
+      setActiveHighlight(null);
+    }
+
+    // 滑鼠進入 Tooltip 本身時保持開啟，離開時延遲關閉
+    newsTooltip
+      .on("mouseenter", cancelHideTimer)
+      .on("mouseleave", scheduleHideNewsTooltip);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hideNewsTooltipImmediately();
+    });
+
+    function renderNewsTooltip(countryId, entry, updatedAt, anchorX, anchorY) {
+      const layout = COUNTRY_LAYOUT[countryId];
+      if (!layout || !entry) return;
+
+      cancelHideTimer();
+      countryHint.style("opacity", 0);
+
+      // 若仍在同一個國家（例如從國家區塊移到膠囊標籤），不跳動位置
+      if (activeCountryId === countryId && newsTooltip.classed("is-visible")) {
+        return;
+      }
+
+      newsTooltip.selectAll("*").remove();
+
+      const header = newsTooltip.append("div").attr("class", "nt-header");
+      header.append("span").attr("class", "nt-country").text(`${layout.code} · ${layout.name}`);
+      header.append("span").attr("class", "nt-keyword").attr("title", entry.keyword).text(entry.keyword);
+
+      const list = newsTooltip.append("ul").attr("class", "nt-list");
+      (entry.news || []).slice(0, 5).forEach((item, idx) => {
+        const li = list.append("li").attr("class", "nt-item");
+        const a = li.append("a")
+          .attr("href", safeUrl(item.url))
+          .attr("target", "_blank")
+          .attr("rel", "noopener noreferrer");
+
+        a.append("span").attr("class", "nt-rank").text(String(idx + 1));
+        const body = a.append("div").attr("class", "nt-body");
+        body.append("span").attr("class", "nt-title").text(item.title || "");
+        if (item.source) {
+          body.append("span").attr("class", "nt-source").text(item.source);
+        }
+      });
+
+      const footer = newsTooltip.append("div").attr("class", "nt-footer");
+      footer.append("span").text("點擊標題開啟新聞");
+      footer.append("span").text(updatedAt || "");
+
+      setActiveHighlight(countryId);
+      newsTooltip.classed("is-visible", true);
+
+      // 依視窗邊界自動決定展開方向，避免超出螢幕
+      const pad = 12;
+      const gap = 8;
+      const box = newsTooltip.node().getBoundingClientRect();
+      let left = anchorX + gap;
+      let top = anchorY + gap;
+
+      if (left + box.width > window.innerWidth - pad) {
+        left = anchorX - box.width - gap;
+      }
+      if (left < pad) left = pad;
+
+      if (top + box.height > window.innerHeight - pad) {
+        top = anchorY - box.height - gap;
+      }
+      if (top < pad) top = pad;
+
+      newsTooltip.style("left", `${left}px`).style("top", `${top}px`);
+    }
+
+    async function loadNewsData() {
+      if (!DATA_URL) return MOCK_NEWS_DATA;
+      try {
+        const res = await fetch(DATA_URL);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        d3.select("#data-badge").text("即時快取").style("color", "#34d399")
+          .style("background", "rgba(52, 211, 153, 0.14)")
+          .style("border-color", "rgba(52, 211, 153, 0.35)");
+        return json;
+      } catch (err) {
+        console.warn("讀取即時新聞失敗，退回示意資料：", err);
+        return MOCK_NEWS_DATA;
+      }
+    }
+
+    Promise.all([
+      d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"),
+      loadNewsData()
+    ]).then(([world, newsPayload]) => {
+      const countries = topojson.feature(world, world.objects.countries).features;
+      const newsMap = newsPayload.countries || {};
+      const updatedAt = newsPayload.updatedAt || "";
+
+      // 1. 繪製世界各國
+      countryLayer.selectAll(".country")
+        .data(countries)
+        .enter()
+        .append("path")
+        .attr("class", (d) => {
+          const id = String(d.id).padStart(3, "0");
+          return newsMap[id] && COUNTRY_LAYOUT[id] ? "country has-news" : "country";
+        })
+        .attr("d", path)
+        .on("mouseenter", (event, d) => {
+          const id = String(d.id).padStart(3, "0");
+          if (newsMap[id] && COUNTRY_LAYOUT[id]) {
+            renderNewsTooltip(id, newsMap[id], updatedAt, event.clientX, event.clientY);
+          }
+        })
+        .on("mousemove", (event, d) => {
+          const id = String(d.id).padStart(3, "0");
+          if (newsMap[id] && COUNTRY_LAYOUT[id]) return;
+          // 有新聞 Tooltip 開啟中時，不顯示其他國家的簡易提示，避免滑過鄰國時干擾點擊
+          if (activeCountryId) {
+            countryHint.style("opacity", 0);
+            return;
+          }
+          countryHint
+            .text(d.properties.name || "Unknown")
+            .style("opacity", 1)
+            .style("left", `${event.clientX + 12}px`)
+            .style("top", `${event.clientY - 26}px`);
+        })
+        .on("mouseleave", (event, d) => {
+          const id = String(d.id).padStart(3, "0");
+          countryHint.style("opacity", 0);
+          if (newsMap[id] && COUNTRY_LAYOUT[id]) {
+            scheduleHideNewsTooltip();
+          }
+        })
+        .on("click", (event, d) => {
+          const id = String(d.id).padStart(3, "0");
+          if (newsMap[id] && COUNTRY_LAYOUT[id]) {
+            event.stopPropagation();
+            renderNewsTooltip(id, newsMap[id], updatedAt, event.clientX, event.clientY);
+          } else {
+            hideNewsTooltipImmediately();
+          }
+        });
+
+      // 2. 建立關鍵字標籤資料
+      const labelData = Object.entries(COUNTRY_LAYOUT)
+        .filter(([id]) => Boolean(newsMap[id]))
+        .map(([id, cfg]) => {
+          const [cx, cy] = projection(cfg.anchor);
+          return {
+            id,
+            cx,
+            cy,
+            dx: cfg.dx,
+            dy: cfg.dy,
+            entry: newsMap[id],
+            shortKeyword: shortenKeyword(newsMap[id].keyword, cfg.lang)
+          };
+        });
+
+      // 3. 繪製引線（僅有偏移的東亞三國）
+      lineLayer.selectAll(".leader-line")
+        .data(labelData.filter((d) => d.dx !== 0 || d.dy !== 0))
+        .enter()
+        .append("line")
+        .attr("class", "leader-line")
+        .attr("x1", (d) => d.cx)
+        .attr("y1", (d) => d.cy)
+        .attr("x2", (d) => d.cx + d.dx)
+        .attr("y2", (d) => d.cy + d.dy);
+
+      // 4. 繪製關鍵字膠囊標籤，並依文字實際寬度動態包覆外框
+      const labelGroups = labelLayer.selectAll(".keyword-label")
+        .data(labelData)
+        .enter()
+        .append("g")
+        .attr("class", "keyword-label")
+        .on("mouseenter", (event, d) => {
+          renderNewsTooltip(d.id, d.entry, updatedAt, event.clientX, event.clientY);
+        })
+        .on("mouseleave", scheduleHideNewsTooltip)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          renderNewsTooltip(d.id, d.entry, updatedAt, event.clientX, event.clientY);
+        });
+
+      labelGroups.each(function (d) {
+        const grp = d3.select(this);
+        const rect = grp.append("rect").attr("rx", 4).attr("ry", 4);
+        const txt = grp.append("text").text(d.shortKeyword);
+
+        const bbox = txt.node().getBBox();
+        const padX = 5.5;
+        const padY = 2.8;
+
+        rect
+          .attr("x", bbox.x - padX)
+          .attr("y", bbox.y - padY)
+          .attr("width", bbox.width + padX * 2)
+          .attr("height", bbox.height + padY * 2);
+      });
+
+      updateLabelScale(currentZoomK);
+    }).catch((err) => {
+      console.error("地圖或資料載入失敗：", err);
+    });
   </script>
 </body>
 </html>
