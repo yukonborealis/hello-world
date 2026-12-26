@@ -3,10 +3,254 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hello World</title>
+  <title>德國國王湖 Königssee｜阿爾卑斯山的翡翠秘境</title>
+  <style>
+    :root {
+      --bg: #f4f7f6;
+      --surface: #ffffff;
+      --primary: #14534a;
+      --primary-light: #e6f2ef;
+      --accent: #b84a39;
+      --text: #1f2933;
+      --muted: #52606d;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0f3d37 0%, #1d6f62 60%, #2f8f83 100%);
+      color: #fff;
+      padding: 4.5rem 1.5rem 4rem;
+      text-align: center;
+    }
+
+    header .tag {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 0.25rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      margin-bottom: 1rem;
+    }
+
+    header h1 {
+      font-size: clamp(2rem, 5vw, 3rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.75rem;
+    }
+
+    header p {
+      max-width: 600px;
+      margin: 0 auto;
+      font-size: 1.05rem;
+      opacity: 0.92;
+    }
+
+    main {
+      max-width: 920px;
+      margin: -2rem auto 4rem;
+      padding: 0 1.25rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 2rem;
+      box-shadow: 0 10px 30px rgba(15, 61, 55, 0.08);
+      margin-bottom: 1.75rem;
+    }
+
+    h2 {
+      color: var(--primary);
+      font-size: 1.4rem;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .intro-text {
+      color: var(--muted);
+      font-size: 1.02rem;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+
+    .stat-item {
+      background: var(--primary-light);
+      padding: 1rem 1.25rem;
+      border-radius: 10px;
+      text-align: center;
+    }
+
+    .stat-item strong {
+      display: block;
+      font-size: 1.35rem;
+      color: var(--primary);
+    }
+
+    .stat-item span {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .spot {
+      border: 1px solid #e4ecea;
+      border-radius: 12px;
+      padding: 1.35rem;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .spot:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 20px rgba(20, 83, 74, 0.08);
+    }
+
+    .spot h3 {
+      font-size: 1.1rem;
+      margin-bottom: 0.5rem;
+      color: var(--text);
+    }
+
+    .spot .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      color: var(--accent);
+      background: #fbeae7;
+      padding: 0.15rem 0.55rem;
+      border-radius: 6px;
+      margin-bottom: 0.6rem;
+      font-weight: 600;
+    }
+
+    .spot p {
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    .tips {
+      list-style: none;
+      display: grid;
+      gap: 0.85rem;
+    }
+
+    .tips li {
+      padding-left: 1.5rem;
+      position: relative;
+      color: var(--muted);
+    }
+
+    .tips li::before {
+      content: "•";
+      color: var(--primary);
+      font-weight: bold;
+      position: absolute;
+      left: 0.4rem;
+    }
+
+    .tips strong {
+      color: var(--text);
+    }
+
+    footer {
+      text-align: center;
+      padding: 2rem 1rem 3rem;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+  </style>
 </head>
 <body>
-  <h1>Hello World!</h1>
-  <p>這是我的第一個 Cloudflare Pages 網站。</p>
+  <header>
+    <span class="tag">GERMANY · BAVARIA</span>
+    <h1>國王湖 Königssee</h1>
+    <p>藏身在德國巴伐利亞阿爾卑斯山谷中的冰川峽灣湖，以如翡翠般清澈見底的湖水與絕美山景聞名。</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>湖泊簡介</h2>
+      <p class="intro-text">
+        國王湖位於德國東南部的貝希特斯加登國家公園（Berchtesgaden National Park）內，鄰近奧地利薩爾斯堡。它是由冰河時期冰川侵蝕而成的狹長湖泊，四周被高聳的瓦茨曼山（Watzmann）環繞。為了維持極致純淨的水質，自 1909 年起湖面只允許電動船、手划船與腳踏船航行，水質長年達到飲用水標準。
+      </p>
+      <div class="stats">
+        <div class="stat-item">
+          <strong>7.7 km</strong>
+          <span>湖泊總長</span>
+        </div>
+        <div class="stat-item">
+          <strong>190 m</strong>
+          <span>最大水深（德國第三深）</span>
+        </div>
+        <div class="stat-item">
+          <strong>603 m</strong>
+          <span>湖面海拔高度</span>
+        </div>
+        <div class="stat-item">
+          <strong>1909 年</strong>
+          <span>全面改採電動遊船</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>三大必訪亮點</h2>
+      <div class="grid">
+        <article class="spot">
+          <span class="badge">經典地標</span>
+          <h3>聖巴托羅買教堂（St. Bartholomä）</h3>
+          <p>俗稱「紅蔥頭教堂」，坐落於湖西岸的半島上。鮮紅的圓頂在翠綠湖面與灰白峭壁的襯托下極具辨識度，也是遊船最熱門的中繼站。</p>
+        </article>
+        <article class="spot">
+          <span class="badge">湖中體驗</span>
+          <h3>回音谷小號演奏</h3>
+          <p>電動船行經陡峭的回音壁（Echowand）時會暫停引擎，船員拿出小號向山壁吹奏，悠揚的樂聲會在山谷間清晰迴盪數次。</p>
+        </article>
+        <article class="spot">
+          <span class="badge">秘境健行</span>
+          <h3>上湖（Obersee）與牛奶小屋</h3>
+          <p>在終點站 Salet 下船步行約 15 分鐘即可抵達上湖。無風時湖面如鏡面般倒映雪山，沿湖走到對岸的 Fischunkelalm 還能喝到新鮮牛奶。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>實用旅遊資訊</h2>
+      <ul class="tips">
+        <li><strong>最佳造訪季節：</strong>5 月至 10 月最推薦，上湖（Salet 站）通常只在 4 月下旬至 10 月中旬開放航行；冬季則可欣賞覆雪的紅蔥頭教堂。</li>
+        <li><strong>交通方式：</strong>從慕尼黑搭火車至 Berchtesgaden 車站（約 2.5 小時），轉乘 841 號公車約 10 分鐘即可抵達碼頭；或從奧地利薩爾斯堡搭 840 號公車前往。</li>
+        <li><strong>建議停留時間：</strong>若只到紅蔥頭教堂約需半天；若要深入上湖健行與拍照，建議預留一整天。</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    Built &amp; hosted on Cloudflare Pages · 德國國王湖介紹頁
+  </footer>
 </body>
 </html>
