@@ -36,18 +36,27 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Noto Sans JP", "Noto Sans KR", sans-serif;
     }
 
-    /* 頂部標題浮動列 */
-    .header {
+    /* 頂部彈性列（避免窄螢幕時標題與語系鈕重疊） */
+    .top-bar {
       position: fixed;
       top: 1.25rem;
       left: 1.5rem;
+      right: 1.5rem;
       z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+
+    .header {
       background: var(--panel);
       backdrop-filter: blur(10px);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 0.8rem 1.15rem;
-      pointer-events: none;
     }
 
     .header h1 {
@@ -68,6 +77,13 @@
       border: 1px solid rgba(251, 191, 36, 0.3);
       padding: 0.1rem 0.45rem;
       border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .demo-badge.is-live {
+      color: #34d399;
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.35);
     }
 
     .header p {
@@ -76,7 +92,43 @@
       margin-top: 0.25rem;
     }
 
-    /* 右下角控制鈕 */
+    /* 右上角語系切換列 */
+    .lang-switch {
+      pointer-events: auto;
+      display: inline-flex;
+      gap: 0.2rem;
+      padding: 0.28rem;
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .lang-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 0.42rem 0.75rem;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .lang-btn:hover {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.1);
+    }
+
+    .lang-btn.is-active {
+      color: #e0f2fe;
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    /* 右下角縮放控制鈕 */
     .controls {
       position: fixed;
       right: 1.5rem;
@@ -209,7 +261,7 @@
     /* 熱門新聞互動 Tooltip（滑鼠可移入點擊） */
     #news-tooltip {
       position: fixed;
-      width: min(330px, calc(100vw - 24px));
+      width: min(335px, calc(100vw - 24px));
       background: rgba(10, 18, 32, 0.96);
       backdrop-filter: blur(12px);
       border: 1px solid rgba(56, 189, 248, 0.42);
@@ -243,6 +295,7 @@
       font-size: 0.92rem;
       font-weight: 600;
       color: var(--text);
+      white-space: nowrap;
     }
 
     .nt-keyword {
@@ -321,22 +374,62 @@
       color: #64748b;
       display: flex;
       justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    @media (max-width: 640px) {
+      .top-bar {
+        top: 0.9rem;
+        left: 0.9rem;
+        right: 0.9rem;
+        gap: 0.5rem;
+      }
+
+      .header {
+        padding: 0.65rem 0.9rem;
+      }
+
+      .header h1 {
+        font-size: 0.95rem;
+      }
+
+      .header p {
+        font-size: 0.72rem;
+      }
+
+      .lang-btn {
+        padding: 0.36rem 0.62rem;
+        font-size: 0.74rem;
+      }
+
+      .controls {
+        right: 0.9rem;
+        bottom: 0.9rem;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="header">
-    <h1>
-      WORLD NEWS MAP
-      <span class="demo-badge" id="data-badge">示意假資料</span>
-    </h1>
-    <p>滾輪縮放 · 拖曳平移 · 停留亮起國家可移入點選前五條新聞</p>
+  <div class="top-bar">
+    <div class="header">
+      <h1>
+        WORLD NEWS MAP
+        <span class="demo-badge" id="data-badge">示意假資料</span>
+      </h1>
+      <p id="header-subtitle">滾輪縮放 · 拖曳平移 · 停留亮起國家可移入點選前五條新聞</p>
+    </div>
+
+    <div class="lang-switch" role="group" aria-label="語言切換">
+      <button class="lang-btn" type="button" data-lang="orig" aria-pressed="false">原文</button>
+      <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">英文</button>
+      <button class="lang-btn" type="button" data-lang="zh-Hant" aria-pressed="false">繁體中文</button>
+    </div>
   </div>
 
   <div class="controls">
-    <button class="btn" id="zoom-in">＋</button>
-    <button class="btn" id="zoom-out">－</button>
-    <button class="btn" id="reset">重置視角</button>
+    <button class="btn" type="button" id="zoom-in" aria-label="Zoom in">＋</button>
+    <button class="btn" type="button" id="zoom-out" aria-label="Zoom out">－</button>
+    <button class="btn" type="button" id="reset">重置視角</button>
   </div>
 
   <div id="country-hint"></div>
@@ -352,61 +445,299 @@
     // 未來接上 Cloudflare Worker 後，將此網址換成你的 API Endpoint
     const DATA_URL = null;
 
+    const LANG_STORAGE_KEY = "world_news_map_lang";
+    const VALID_LANGS = ["orig", "en", "zh-Hant"];
+
+    const UI_TEXT = {
+      zh: {
+        subtitle: "滾輪縮放 · 拖曳平移 · 停留亮起國家可移入點選前五條新聞",
+        reset: "重置視角",
+        demoBadge: "示意假資料",
+        liveBadge: "即時快取",
+        footerHint: "點擊標題開啟新聞",
+        demoUpdated: "示意資料（待串接 RSS）"
+      },
+      en: {
+        subtitle: "Scroll to zoom · Drag to pan · Hover highlighted countries for top 5 news",
+        reset: "Reset View",
+        demoBadge: "Sample Data",
+        liveBadge: "Live Cache",
+        footerHint: "Click a headline to open",
+        demoUpdated: "Mock data (RSS pending)"
+      }
+    };
+
     // 標籤錨點與偏移設定（ISO 3166-1 numeric 3碼）
     // anchor: [經度, 緯度]；dx/dy: 相對錨點的偏移（避開東亞重疊）
     const COUNTRY_LAYOUT = {
-      "840": { code: "US", name: "United States", lang: "en", anchor: [-98.5, 39.0], dx: 0,   dy: 0 },
-      "158": { code: "TW", name: "Taiwan",        lang: "zh", anchor: [121.0, 23.7], dx: 18,  dy: 28 },
-      "392": { code: "JP", name: "Japan",         lang: "ja", anchor: [138.2, 36.2], dx: 46,  dy: -4 },
-      "410": { code: "KR", name: "South Korea",   lang: "ko", anchor: [127.8, 36.2], dx: -20, dy: -30 }
+      "840": {
+        code: "US",
+        nativeLang: "en",
+        anchor: [-98.5, 39.0],
+        dx: 0,
+        dy: 0,
+        names: { orig: "United States", en: "United States", "zh-Hant": "美國" }
+      },
+      "158": {
+        code: "TW",
+        nativeLang: "zh-Hant",
+        anchor: [121.0, 23.7],
+        dx: 22,
+        dy: 30,
+        names: { orig: "台灣", en: "Taiwan", "zh-Hant": "台灣" }
+      },
+      "392": {
+        code: "JP",
+        nativeLang: "ja",
+        anchor: [138.2, 36.2],
+        dx: 54,
+        dy: -4,
+        names: { orig: "日本", en: "Japan", "zh-Hant": "日本" }
+      },
+      "410": {
+        code: "KR",
+        nativeLang: "ko",
+        anchor: [127.8, 36.2],
+        dx: -26,
+        dy: -32,
+        names: { orig: "대한민국", en: "South Korea", "zh-Hant": "南韓" }
+      }
     };
 
-    // 示意假資料（與未來 Worker 回傳的 JSON 結構一致）
+    // 示意假資料（與未來 Worker 寫入 KV 的多語 JSON 結構一致）
+    // 實際串接時，Worker 只需補齊非原文語系；缺漏的翻譯會自動退回 orig
     const MOCK_NEWS_DATA = {
-      updatedAt: "示意資料（待串接 RSS）",
+      updatedAt: null,
       countries: {
         "840": {
-          keyword: "AI Chips",
+          keyword: { orig: "AI Chips", en: "AI Chips", "zh-Hant": "AI 晶片" },
           news: [
-            { title: "US semiconductor makers outline new domestic fab expansion plans", source: "Sample Feed", url: "https://news.google.com/search?q=US+semiconductor+expansion" },
-            { title: "Federal Reserve signals cautious stance on upcoming rate decision", source: "Sample Feed", url: "https://news.google.com/search?q=Federal+Reserve+rate+decision" },
-            { title: "Major cloud providers increase capital spending on data center power", source: "Sample Feed", url: "https://news.google.com/search?q=cloud+data+center+power" },
-            { title: "Travel agencies report record year-end domestic flight demand", source: "Sample Feed", url: "https://news.google.com/search?q=US+holiday+travel+demand" },
-            { title: "NASA shares updated timeline for next lunar mission preparations", source: "Sample Feed", url: "https://news.google.com/search?q=NASA+lunar+mission+timeline" }
+            {
+              title: {
+                orig: "US semiconductor makers outline new domestic fab expansion plans",
+                en: "US semiconductor makers outline new domestic fab expansion plans",
+                "zh-Hant": "美國半導體大廠公布新一代本土晶圓廠擴建計畫"
+              },
+              source: "Sample Feed",
+              url: "https://news.google.com/search?q=US+semiconductor+expansion"
+            },
+            {
+              title: {
+                orig: "Federal Reserve signals cautious stance on upcoming rate decision",
+                en: "Federal Reserve signals cautious stance on upcoming rate decision",
+                "zh-Hant": "聯準會對後續利率決策釋出審慎訊號"
+              },
+              source: "Sample Feed",
+              url: "https://news.google.com/search?q=Federal+Reserve+rate+decision"
+            },
+            {
+              title: {
+                orig: "Major cloud providers increase capital spending on data center power",
+                en: "Major cloud providers increase capital spending on data center power",
+                "zh-Hant": "大型雲端業者擴大資料中心電力資本支出"
+              },
+              source: "Sample Feed",
+              url: "https://news.google.com/search?q=cloud+data+center+power"
+            },
+            {
+              title: {
+                orig: "Travel agencies report record year-end domestic flight demand",
+                en: "Travel agencies report record year-end domestic flight demand",
+                "zh-Hant": "旅遊業者指年底國內航線需求創高"
+              },
+              source: "Sample Feed",
+              url: "https://news.google.com/search?q=US+holiday+travel+demand"
+            },
+            {
+              title: {
+                orig: "NASA shares updated timeline for next lunar mission preparations",
+                en: "NASA shares updated timeline for next lunar mission preparations",
+                "zh-Hant": "NASA 公布下次登月任務籌備最新時程"
+              },
+              source: "Sample Feed",
+              url: "https://news.google.com/search?q=NASA+lunar+mission+timeline"
+            }
           ]
         },
         "158": {
-          keyword: "半導體供應鏈",
+          keyword: { orig: "半導體供應鏈", en: "Chip Supply", "zh-Hant": "半導體供應鏈" },
           news: [
-            { title: "先進製程產能持續滿載，相關設備廠營運動能受關注", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8D%8A%E5%B0%8E%E9%AB%94+%E5%8F%B0%E7%81%A3" },
-            { title: "台股歲末交投聚焦 AI 伺服器與網通族群輪動表現", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8F%B0%E8%82%A1+AI" },
-            { title: "東北季風增強，北部及東半部地區留意短暫雨與降溫", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8F%B0%E7%81%A3+%E5%A4%A9%E6%B0%A3" },
-            { title: "跨年與連假返鄉疏運啟動，雙鐵公布加開班次時刻", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8F%B0%E9%90%B5+%E9%AB%98%E9%90%B5+%E5%8A%A0%E9%96%8B" },
-            { title: "國內再生能源併網容量創新高，儲能系統建置加速", source: "示意新聞", url: "https://news.google.com/search?q=%E5%8F%B0%E7%81%A3+%E5%86%8D%E7%94%9F%E8%83%BD%E6%BA%90" }
+            {
+              title: {
+                orig: "先進製程產能持續滿載，相關設備廠營運動能受關注",
+                en: "Leading-edge fab utilization stays tight, lifting focus on equipment makers",
+                "zh-Hant": "先進製程產能持續滿載，相關設備廠營運動能受關注"
+              },
+              source: { orig: "示意新聞", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%E5%8D%8A%E5%B0%8E%E9%AB%94+%E5%8F%B0%E7%81%A3"
+            },
+            {
+              title: {
+                orig: "台股歲末交投聚焦 AI 伺服器與網通族群輪動表現",
+                en: "Taiwan equities focus on rotation across AI server and networking stocks",
+                "zh-Hant": "台股歲末交投聚焦 AI 伺服器與網通族群輪動表現"
+              },
+              source: { orig: "示意新聞", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%E5%8F%B0%E8%82%A1+AI"
+            },
+            {
+              title: {
+                orig: "東北季風增強，北部及東半部地區留意短暫雨與降溫",
+                en: "Stronger northeast monsoon brings cooler air and brief rain to northern Taiwan",
+                "zh-Hant": "東北季風增強，北部及東半部地區留意短暫雨與降溫"
+              },
+              source: { orig: "示意新聞", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%E5%8F%B0%E7%81%A3+%E5%A4%A9%E6%B0%A3"
+            },
+            {
+              title: {
+                orig: "跨年與連假返鄉疏運啟動，雙鐵公布加開班次時刻",
+                en: "Taiwan rail operators announce extra trains for holiday travel surge",
+                "zh-Hant": "跨年與連假返鄉疏運啟動，雙鐵公布加開班次時刻"
+              },
+              source: { orig: "示意新聞", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%E5%8F%B0%E9%90%B5+%E9%AB%98%E9%90%B5+%E5%8A%A0%E9%96%8B"
+            },
+            {
+              title: {
+                orig: "國內再生能源併網容量創新高，儲能系統建置加速",
+                en: "Grid-connected renewable capacity hits new high as storage rollout speeds up",
+                "zh-Hant": "國內再生能源併網容量創新高，儲能系統建置加速"
+              },
+              source: { orig: "示意新聞", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%E5%8F%B0%E7%81%A3+%E5%86%8D%E7%94%9F%E8%83%BD%E6%BA%90"
+            }
           ]
         },
         "392": {
-          keyword: "円相場と金利",
+          keyword: { orig: "円相場と金利", en: "Yen & Rates", "zh-Hant": "日圓與利率" },
           news: [
-            { title: "東京外為市場、円相場の値動きと日銀の金融政策に注目集まる", source: "サンプル配信", url: "https://news.google.com/search?q=%E5%86%86%E7%9B%B8%E5%A0%B4+%E6%97%A5%E9%8A%80" },
-            { title: "年末年始の帰省ラッシュ開始、新幹線や空の便で混雑予想", source: "サンプル配信", url: "https://news.google.com/search?q=%E5%B9%B4%E6%9C%AB%E5%B9%B4%E5%A7%8B+%E6%96%B0%E5%B9%B9%E7%B7%9A" },
-            { title: "国内主要企業、来年度の設備投資計画を上方修正する動き", source: "サンプル配信", url: "https://news.google.com/search?q=%E6%97%A5%E6%9C%AC+%E8%A8%AD%E5%82%99%E6%8A%95%E8%B3%87" },
-            { title: "訪日外国人消費が堅調推移、地方観光地での受け入れ強化", source: "サンプル配信", url: "https://news.google.com/search?q=%E8%A8%AA%E6%97%A5+%E8%A6%B3%E5%85%89" },
-            { title: "日本海側を中心に大雪の恐れ、交通機関への影響に警戒", source: "サンプル配信", url: "https://news.google.com/search?q=%E6%97%A5%E6%9C%AC%E6%B5%B7%E5%81%B4+%E5%A4%A7%E9%9B%AA" }
+            {
+              title: {
+                orig: "東京外為市場、円相場の値動きと日銀の金融政策に注目集まる",
+                en: "Tokyo FX traders watch yen swings and Bank of Japan policy signals",
+                "zh-Hant": "東京匯市關注日圓走勢與日本央行貨幣政策動向"
+              },
+              source: { orig: "サンプル配信", en: "Sample Feed", "zh-Hant": "示意來源" },
+              url: "https://news.google.com/search?q=%E5%86%86%E7%9B%B8%E5%A0%B4+%E6%97%A5%E9%8A%80"
+            },
+            {
+              title: {
+                orig: "年末年始の帰省ラッシュ開始、新幹線や空の便で混雑予想",
+                en: "Year-end travel rush begins across Japan's bullet trains and airports",
+                "zh-Hant": "日本歲末返鄉人潮湧現，新幹線與航班預估擁擠"
+              },
+              source: { orig: "サンプル配信", en: "Sample Feed", "zh-Hant": "示意來源" },
+              url: "https://news.google.com/search?q=%E5%B9%B4%E6%9C%AB%E5%B9%B4%E5%A7%8B+%E6%96%B0%E5%B9%B9%E7%B7%9A"
+            },
+            {
+              title: {
+                orig: "国内主要企業、来年度の設備投資計画を上方修正する動き",
+                en: "Major Japanese firms move to raise capital spending plans for next fiscal year",
+                "zh-Hant": "日本主要企業陸續上調明年度設備投資計畫"
+              },
+              source: { orig: "サンプル配信", en: "Sample Feed", "zh-Hant": "示意來源" },
+              url: "https://news.google.com/search?q=%E6%97%A5%E6%9C%AC+%E8%A8%AD%E5%82%99%E6%8A%95%E8%B3%87"
+            },
+            {
+              title: {
+                orig: "訪日外国人消費が堅調推移、地方観光地での受け入れ強化",
+                en: "Inbound tourist spending stays firm as regional destinations expand capacity",
+                "zh-Hant": "訪日外國旅客消費穩健，地方景點加強接待量能"
+              },
+              source: { orig: "サンプル配信", en: "Sample Feed", "zh-Hant": "示意來源" },
+              url: "https://news.google.com/search?q=%E8%A8%AA%E6%97%A5+%E8%A6%B3%E5%85%89"
+            },
+            {
+              title: {
+                orig: "日本海側を中心に大雪の恐れ、交通機関への影響に警戒",
+                en: "Heavy snow forecast along Sea of Japan coast prompts transit alerts",
+                "zh-Hant": "日本海側慎防大雪，當局提醒留意交通影響"
+              },
+              source: { orig: "サンプル配信", en: "Sample Feed", "zh-Hant": "示意來源" },
+              url: "https://news.google.com/search?q=%E6%97%A5%E6%9C%AC%E6%B5%B7%E5%81%B4+%E5%A4%A7%E9%9B%AA"
+            }
           ]
         },
         "410": {
-          keyword: "반도체 수출",
+          keyword: { orig: "반도체 수출", en: "Chip Exports", "zh-Hant": "半導體出口" },
           news: [
-            { title: "반도체·선박 중심 수출 호조세 지속, 연간 실적 전망 관심", source: "샘플 뉴스", url: "https://news.google.com/search?q=%EB%B0%98%EB%8F%84%EC%B2%B4+%EC%88%98%EC%B6%9C" },
-            { title: "코스피 연말 수급 변동성 확대, 외국인 매매 동향 주목", source: "샘플 뉴스", url: "https://news.google.com/search?q=%EC%BD%94%EC%8A%A4%ED%94%BC+%EC%A6%9D%EC%8B%9C" },
-            { title: "연말연시 한파 특보 확대, 전국 기온 큰 폭 하락 예고", source: "샘플 뉴스", url: "https://news.google.com/search?q=%ED%95%9C%ED%8C%8C+%EB%82%A0%EC%94%A8" },
-            { title: "국내 주요 기업들 내년 AI 데이터센터 투자 확대 발표", source: "샘플 뉴스", url: "https://news.google.com/search?q=AI+%EB%8D%B0%EC%9D%B4%ED%84%B0%EC%84%BC%ED%84%B0" },
-            { title: "연말 소비 진작 행사 이어지며 백화점·온라인 매출 증가", source: "샘플 뉴스", url: "https://news.google.com/search?q=%EC%97%B0%EB%A7%90+%EC%86%8C%EB%B9%84" }
+            {
+              title: {
+                orig: "반도체·선박 중심 수출 호조세 지속, 연간 실적 전망 관심",
+                en: "Exports led by chips and ships stay solid ahead of full-year results",
+                "zh-Hant": "半導體與造船出口續強，全年業績展望備受關注"
+              },
+              source: { orig: "샘플 뉴스", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%EB%B0%98%EB%8F%84%EC%B2%B4+%EC%88%98%EC%B6%9C"
+            },
+            {
+              title: {
+                orig: "코스피 연말 수급 변동성 확대, 외국인 매매 동향 주목",
+                en: "KOSPI sees higher year-end volatility as investors track foreign flows",
+                "zh-Hant": "KOSPI 年底籌碼波動擴大，市場關注外資動向"
+              },
+              source: { orig: "샘플 뉴스", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%EC%BD%94%EC%8A%A4%ED%94%BC+%EC%A6%9D%EC%8B%9C"
+            },
+            {
+              title: {
+                orig: "연말연시 한파 특보 확대, 전국 기온 큰 폭 하락 예고",
+                en: "Cold wave advisories widen across South Korea with sharp temperature drop",
+                "zh-Hant": "南韓擴大歲末寒流警報，全國氣溫預估明顯下滑"
+              },
+              source: { orig: "샘플 뉴스", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%ED%95%9C%ED%8C%8C+%EB%82%A0%EC%94%A8"
+            },
+            {
+              title: {
+                orig: "국내 주요 기업들 내년 AI 데이터센터 투자 확대 발표",
+                en: "Major Korean companies unveil larger AI data center budgets for next year",
+                "zh-Hant": "南韓主要企業宣布擴大明年 AI 資料中心投資"
+              },
+              source: { orig: "샘플 뉴스", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=AI+%EB%8D%B0%EC%9D%B4%ED%84%B0%EC%84%BC%ED%84%B0"
+            },
+            {
+              title: {
+                orig: "연말 소비 진작 행사 이어지며 백화점·온라인 매출 증가",
+                en: "Year-end promotions boost department store and online retail sales",
+                "zh-Hant": "年底促銷活動帶動百貨與電商銷售成長"
+              },
+              source: { orig: "샘플 뉴스", en: "Sample News", "zh-Hant": "示意新聞" },
+              url: "https://news.google.com/search?q=%EC%97%B0%EB%A7%90+%EC%86%8C%EB%B9%84"
+            }
           ]
         }
       }
     };
+
+    function getStoredLang() {
+      try {
+        const saved = localStorage.getItem(LANG_STORAGE_KEY);
+        if (VALID_LANGS.includes(saved)) return saved;
+      } catch (_) {}
+      return "orig";
+    }
+
+    function saveLang(lang) {
+      try {
+        localStorage.setItem(LANG_STORAGE_KEY, lang);
+      } catch (_) {}
+    }
+
+    // 同時相容純字串與多語物件 { orig, en, "zh-Hant" }，缺翻譯時退回原文
+    function pickText(field, lang, nativeLang) {
+      if (!field) return "";
+      if (typeof field === "string") return field;
+      if (lang === "orig") return field.orig || field[nativeLang] || "";
+      if (field[lang]) return field[lang];
+      return field.orig || "";
+    }
+
+    function getEffectiveLang(lang, nativeLang) {
+      return lang === "orig" ? nativeLang : lang;
+    }
 
     // 關鍵字精簡函式：CJK 限 7 字以內，英文限 12 字以內
     function shortenKeyword(text, lang) {
@@ -424,10 +755,29 @@
       return "#";
     }
 
+    function formatUpdatedAt(val, ui) {
+      if (!val) return isLiveData ? "" : ui.demoUpdated;
+      const date = new Date(val);
+      if (Number.isNaN(date.getTime())) return String(val);
+      const locale = currentLang === "en" ? "en-US" : "zh-TW";
+      return new Intl.DateTimeFormat(locale, {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(date);
+    }
+
     const countryHint = d3.select("#country-hint");
     const newsTooltip = d3.select("#news-tooltip");
 
+    let currentLang = getStoredLang();
+    let isLiveData = false;
+    let cachedNewsMap = {};
+    let cachedUpdatedAt = null;
     let activeCountryId = null;
+    let lastTooltipAnchor = { x: 0, y: 0 };
     let hideTimer = null;
     let currentZoomK = 1;
 
@@ -458,7 +808,6 @@
     const lineLayer = g.append("g").attr("class", "layer-lines");
     const labelLayer = g.append("g").attr("class", "layer-labels");
 
-    // 縮放時同步調整線寬與膠囊大小，保持畫面精緻
     function updateLabelScale(k) {
       currentZoomK = k;
       const s = Math.pow(k, 0.72);
@@ -525,7 +874,6 @@
       setActiveHighlight(null);
     }
 
-    // 滑鼠進入 Tooltip 本身時保持開啟，離開時延遲關閉
     newsTooltip
       .on("mouseenter", cancelHideTimer)
       .on("mouseleave", scheduleHideNewsTooltip);
@@ -534,23 +882,28 @@
       if (e.key === "Escape") hideNewsTooltipImmediately();
     });
 
-    function renderNewsTooltip(countryId, entry, updatedAt, anchorX, anchorY) {
-      const layout = COUNTRY_LAYOUT[countryId];
-      if (!layout || !entry) return;
+    function renderNewsTooltip(countryId, entry, updatedAt, anchorX, anchorY, forceUpdate = false) {
+      const cfg = COUNTRY_LAYOUT[countryId];
+      if (!cfg || !entry) return;
 
       cancelHideTimer();
       countryHint.style("opacity", 0);
 
-      // 若仍在同一個國家（例如從國家區塊移到膠囊標籤），不跳動位置
-      if (activeCountryId === countryId && newsTooltip.classed("is-visible")) {
+      if (!forceUpdate && activeCountryId === countryId && newsTooltip.classed("is-visible")) {
         return;
       }
+
+      lastTooltipAnchor = { x: anchorX, y: anchorY };
+
+      const ui = UI_TEXT[currentLang === "en" ? "en" : "zh"];
+      const countryName = pickText(cfg.names, currentLang, cfg.nativeLang);
+      const fullKeyword = pickText(entry.keyword, currentLang, cfg.nativeLang);
 
       newsTooltip.selectAll("*").remove();
 
       const header = newsTooltip.append("div").attr("class", "nt-header");
-      header.append("span").attr("class", "nt-country").text(`${layout.code} · ${layout.name}`);
-      header.append("span").attr("class", "nt-keyword").attr("title", entry.keyword).text(entry.keyword);
+      header.append("span").attr("class", "nt-country").text(`${cfg.code} · ${countryName}`);
+      header.append("span").attr("class", "nt-keyword").attr("title", fullKeyword).text(fullKeyword);
 
       const list = newsTooltip.append("ul").attr("class", "nt-list");
       (entry.news || []).slice(0, 5).forEach((item, idx) => {
@@ -562,20 +915,20 @@
 
         a.append("span").attr("class", "nt-rank").text(String(idx + 1));
         const body = a.append("div").attr("class", "nt-body");
-        body.append("span").attr("class", "nt-title").text(item.title || "");
-        if (item.source) {
-          body.append("span").attr("class", "nt-source").text(item.source);
+        body.append("span").attr("class", "nt-title").text(pickText(item.title, currentLang, cfg.nativeLang));
+        const sourceText = pickText(item.source, currentLang, cfg.nativeLang);
+        if (sourceText) {
+          body.append("span").attr("class", "nt-source").text(sourceText);
         }
       });
 
       const footer = newsTooltip.append("div").attr("class", "nt-footer");
-      footer.append("span").text("點擊標題開啟新聞");
-      footer.append("span").text(updatedAt || "");
+      footer.append("span").text(ui.footerHint);
+      footer.append("span").text(formatUpdatedAt(updatedAt, ui));
 
       setActiveHighlight(countryId);
       newsTooltip.classed("is-visible", true);
 
-      // 依視窗邊界自動決定展開方向，避免超出螢幕
       const pad = 12;
       const gap = 8;
       const box = newsTooltip.node().getBoundingClientRect();
@@ -595,123 +948,32 @@
       newsTooltip.style("left", `${left}px`).style("top", `${top}px`);
     }
 
-    async function loadNewsData() {
-      if (!DATA_URL) return MOCK_NEWS_DATA;
-      try {
-        const res = await fetch(DATA_URL);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        d3.select("#data-badge").text("即時快取").style("color", "#34d399")
-          .style("background", "rgba(52, 211, 153, 0.14)")
-          .style("border-color", "rgba(52, 211, 153, 0.35)");
-        return json;
-      } catch (err) {
-        console.warn("讀取即時新聞失敗，退回示意資料：", err);
-        return MOCK_NEWS_DATA;
-      }
-    }
+    // 依目前語系同步刷新介面文字、膠囊關鍵字與外框尺寸
+    function refreshLanguageUI() {
+      const ui = UI_TEXT[currentLang === "en" ? "en" : "zh"];
 
-    Promise.all([
-      d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"),
-      loadNewsData()
-    ]).then(([world, newsPayload]) => {
-      const countries = topojson.feature(world, world.objects.countries).features;
-      const newsMap = newsPayload.countries || {};
-      const updatedAt = newsPayload.updatedAt || "";
+      d3.select("#header-subtitle").text(ui.subtitle);
+      d3.select("#reset").text(ui.reset);
+      d3.select("#data-badge")
+        .text(isLiveData ? ui.liveBadge : ui.demoBadge)
+        .classed("is-live", isLiveData);
 
-      // 1. 繪製世界各國
-      countryLayer.selectAll(".country")
-        .data(countries)
-        .enter()
-        .append("path")
-        .attr("class", (d) => {
-          const id = String(d.id).padStart(3, "0");
-          return newsMap[id] && COUNTRY_LAYOUT[id] ? "country has-news" : "country";
-        })
-        .attr("d", path)
-        .on("mouseenter", (event, d) => {
-          const id = String(d.id).padStart(3, "0");
-          if (newsMap[id] && COUNTRY_LAYOUT[id]) {
-            renderNewsTooltip(id, newsMap[id], updatedAt, event.clientX, event.clientY);
-          }
-        })
-        .on("mousemove", (event, d) => {
-          const id = String(d.id).padStart(3, "0");
-          if (newsMap[id] && COUNTRY_LAYOUT[id]) return;
-          // 有新聞 Tooltip 開啟中時，不顯示其他國家的簡易提示，避免滑過鄰國時干擾點擊
-          if (activeCountryId) {
-            countryHint.style("opacity", 0);
-            return;
-          }
-          countryHint
-            .text(d.properties.name || "Unknown")
-            .style("opacity", 1)
-            .style("left", `${event.clientX + 12}px`)
-            .style("top", `${event.clientY - 26}px`);
-        })
-        .on("mouseleave", (event, d) => {
-          const id = String(d.id).padStart(3, "0");
-          countryHint.style("opacity", 0);
-          if (newsMap[id] && COUNTRY_LAYOUT[id]) {
-            scheduleHideNewsTooltip();
-          }
-        })
-        .on("click", (event, d) => {
-          const id = String(d.id).padStart(3, "0");
-          if (newsMap[id] && COUNTRY_LAYOUT[id]) {
-            event.stopPropagation();
-            renderNewsTooltip(id, newsMap[id], updatedAt, event.clientX, event.clientY);
-          } else {
-            hideNewsTooltipImmediately();
-          }
-        });
+      d3.selectAll(".lang-btn").each(function () {
+        const btn = d3.select(this);
+        const active = btn.attr("data-lang") === currentLang;
+        btn.classed("is-active", active)
+           .attr("aria-pressed", String(active));
+      });
 
-      // 2. 建立關鍵字標籤資料
-      const labelData = Object.entries(COUNTRY_LAYOUT)
-        .filter(([id]) => Boolean(newsMap[id]))
-        .map(([id, cfg]) => {
-          const [cx, cy] = projection(cfg.anchor);
-          return {
-            id,
-            cx,
-            cy,
-            dx: cfg.dx,
-            dy: cfg.dy,
-            entry: newsMap[id],
-            shortKeyword: shortenKeyword(newsMap[id].keyword, cfg.lang)
-          };
-        });
+      labelLayer.selectAll(".keyword-label").each(function (d) {
+        const cfg = COUNTRY_LAYOUT[d.id];
+        const fullKeyword = pickText(d.entry.keyword, currentLang, cfg.nativeLang);
+        const effectiveLang = getEffectiveLang(currentLang, cfg.nativeLang);
+        const shortKeyword = shortenKeyword(fullKeyword, effectiveLang);
 
-      // 3. 繪製引線（僅有偏移的東亞三國）
-      lineLayer.selectAll(".leader-line")
-        .data(labelData.filter((d) => d.dx !== 0 || d.dy !== 0))
-        .enter()
-        .append("line")
-        .attr("class", "leader-line")
-        .attr("x1", (d) => d.cx)
-        .attr("y1", (d) => d.cy)
-        .attr("x2", (d) => d.cx + d.dx)
-        .attr("y2", (d) => d.cy + d.dy);
-
-      // 4. 繪製關鍵字膠囊標籤，並依文字實際寬度動態包覆外框
-      const labelGroups = labelLayer.selectAll(".keyword-label")
-        .data(labelData)
-        .enter()
-        .append("g")
-        .attr("class", "keyword-label")
-        .on("mouseenter", (event, d) => {
-          renderNewsTooltip(d.id, d.entry, updatedAt, event.clientX, event.clientY);
-        })
-        .on("mouseleave", scheduleHideNewsTooltip)
-        .on("click", (event, d) => {
-          event.stopPropagation();
-          renderNewsTooltip(d.id, d.entry, updatedAt, event.clientX, event.clientY);
-        });
-
-      labelGroups.each(function (d) {
         const grp = d3.select(this);
-        const rect = grp.append("rect").attr("rx", 4).attr("ry", 4);
-        const txt = grp.append("text").text(d.shortKeyword);
+        const txt = grp.select("text").text(shortKeyword);
+        const rect = grp.select("rect");
 
         const bbox = txt.node().getBBox();
         const padX = 5.5;
@@ -725,6 +987,146 @@
       });
 
       updateLabelScale(currentZoomK);
+
+      if (activeCountryId && newsTooltip.classed("is-visible") && cachedNewsMap[activeCountryId]) {
+        renderNewsTooltip(
+          activeCountryId,
+          cachedNewsMap[activeCountryId],
+          cachedUpdatedAt,
+          lastTooltipAnchor.x,
+          lastTooltipAnchor.y,
+          true
+        );
+      }
+    }
+
+    d3.selectAll(".lang-btn").on("click", function () {
+      const nextLang = d3.select(this).attr("data-lang");
+      if (!VALID_LANGS.includes(nextLang) || nextLang === currentLang) return;
+      currentLang = nextLang;
+      saveLang(nextLang);
+      refreshLanguageUI();
+    });
+
+    async function loadNewsData() {
+      if (!DATA_URL) {
+        isLiveData = false;
+        return MOCK_NEWS_DATA;
+      }
+      try {
+        const res = await fetch(DATA_URL);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        isLiveData = true;
+        return json;
+      } catch (err) {
+        console.warn("讀取即時新聞失敗，退回示意資料：", err);
+        isLiveData = false;
+        return MOCK_NEWS_DATA;
+      }
+    }
+
+    // 先套用儲存的語系狀態至靜態 UI
+    refreshLanguageUI();
+
+    Promise.all([
+      d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"),
+      loadNewsData()
+    ]).then(([world, newsPayload]) => {
+      const countries = topojson.feature(world, world.objects.countries).features;
+      cachedNewsMap = newsPayload.countries || {};
+      cachedUpdatedAt = newsPayload.updatedAt || null;
+
+      countryLayer.selectAll(".country")
+        .data(countries)
+        .enter()
+        .append("path")
+        .attr("class", (d) => {
+          const id = String(d.id).padStart(3, "0");
+          return cachedNewsMap[id] && COUNTRY_LAYOUT[id] ? "country has-news" : "country";
+        })
+        .attr("d", path)
+        .on("mouseenter", (event, d) => {
+          const id = String(d.id).padStart(3, "0");
+          if (cachedNewsMap[id] && COUNTRY_LAYOUT[id]) {
+            renderNewsTooltip(id, cachedNewsMap[id], cachedUpdatedAt, event.clientX, event.clientY);
+          }
+        })
+        .on("mousemove", (event, d) => {
+          const id = String(d.id).padStart(3, "0");
+          if (cachedNewsMap[id] && COUNTRY_LAYOUT[id]) return;
+          if (activeCountryId) {
+            countryHint.style("opacity", 0);
+            return;
+          }
+          countryHint
+            .text(d.properties.name || "Unknown")
+            .style("opacity", 1)
+            .style("left", `${event.clientX + 12}px`)
+            .style("top", `${event.clientY - 26}px`);
+        })
+        .on("mouseleave", (event, d) => {
+          const id = String(d.id).padStart(3, "0");
+          countryHint.style("opacity", 0);
+          if (cachedNewsMap[id] && COUNTRY_LAYOUT[id]) {
+            scheduleHideNewsTooltip();
+          }
+        })
+        .on("click", (event, d) => {
+          const id = String(d.id).padStart(3, "0");
+          if (cachedNewsMap[id] && COUNTRY_LAYOUT[id]) {
+            event.stopPropagation();
+            renderNewsTooltip(id, cachedNewsMap[id], cachedUpdatedAt, event.clientX, event.clientY);
+          } else {
+            hideNewsTooltipImmediately();
+          }
+        });
+
+      const labelData = Object.entries(COUNTRY_LAYOUT)
+        .filter(([id]) => Boolean(cachedNewsMap[id]))
+        .map(([id, cfg]) => {
+          const [cx, cy] = projection(cfg.anchor);
+          return {
+            id,
+            cx,
+            cy,
+            dx: cfg.dx,
+            dy: cfg.dy,
+            entry: cachedNewsMap[id]
+          };
+        });
+
+      lineLayer.selectAll(".leader-line")
+        .data(labelData.filter((d) => d.dx !== 0 || d.dy !== 0))
+        .enter()
+        .append("line")
+        .attr("class", "leader-line")
+        .attr("x1", (d) => d.cx)
+        .attr("y1", (d) => d.cy)
+        .attr("x2", (d) => d.cx + d.dx)
+        .attr("y2", (d) => d.cy + d.dy);
+
+      const labelGroups = labelLayer.selectAll(".keyword-label")
+        .data(labelData)
+        .enter()
+        .append("g")
+        .attr("class", "keyword-label")
+        .on("mouseenter", (event, d) => {
+          renderNewsTooltip(d.id, d.entry, cachedUpdatedAt, event.clientX, event.clientY);
+        })
+        .on("mouseleave", scheduleHideNewsTooltip)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          renderNewsTooltip(d.id, d.entry, cachedUpdatedAt, event.clientX, event.clientY);
+        });
+
+      labelGroups.each(function () {
+        const grp = d3.select(this);
+        grp.append("rect").attr("rx", 4).attr("ry", 4);
+        grp.append("text");
+      });
+
+      refreshLanguageUI();
     }).catch((err) => {
       console.error("地圖或資料載入失敗：", err);
     });
